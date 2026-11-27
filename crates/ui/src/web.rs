@@ -10,6 +10,7 @@ extern "C" {
     fn on_change(callback: JsValue);
     fn dispatch(intent: &str);
     fn inspect(controls: &str);
+    fn editables(rects: &str);
 }
 struct Browser {
     desktop: Desktop,
@@ -40,6 +41,9 @@ impl eframe::App for Browser {
         }
         if let Ok(value) = serde_json::to_string(&self.desktop.controls) {
             inspect(&value);
+        }
+        if let Ok(value) = serde_json::to_string(&crate::take_editables(ui.ctx())) {
+            editables(&value);
         }
     }
 }

@@ -30,7 +30,7 @@ impl Desktop {
                             ui.label("Linked proportions; the top-left corner stays fixed. You can include mm, cm, in or fractions.");
                             let mut value=text(&d.value["length"]).to_owned();
                             let enter=ui.input(|i|i.key_pressed(egui::Key::Enter));
-                            let response=ui.text_edit_singleline(&mut value);self.record("Dimension",&response);
+                            let response=ui.text_edit_singleline(&mut value);self.record("Dimension",&response);crate::editable(ui,&response);
                             d.value["length"]=json!(value);
                             let parsed=crate::panels::parse_length(&value,d.value["inches"]==true).filter(|v|*v>0.);
                             let submit=(response.has_focus()||response.lost_focus())&&enter;
@@ -163,7 +163,7 @@ if self.button(ui,"Cancel",true){done=true;}});},
                                 }
                             }
                             let items=if d.kind=="uploads"{list(&self.remote.uploads["designs"])}else{list(&self.remote.library["jobs"])};
-                            let search=ui.add(egui::TextEdit::singleline(&mut d.search).hint_text("Search"));self.record("Search library",&search);
+                            let search=ui.add(egui::TextEdit::singleline(&mut d.search).hint_text("Search"));self.record("Search library",&search);crate::editable(ui,&search);
                             for item in items {let name=text(&item["name"]);if !name.to_lowercase().contains(&d.search.to_lowercase()){continue;}
                                 if self.button(ui,name,!self.remote.pending){let body=if d.kind=="uploads"{json!({"design":item["id"]})}else{json!({"project":{"job":item["id"]}})};self.send("open",body);}
                             }
@@ -214,7 +214,8 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
         {
             d.selected = None;
         }
-        ui.add(egui::TextEdit::singleline(&mut d.search).hint_text("Search by name"));
+        let r = ui.add(egui::TextEdit::singleline(&mut d.search).hint_text("Search by name"));
+        crate::editable(ui, &r);
         ui.horizontal_wrapped(|ui| {
             if self.button(ui, "New…", true) {
                 let mut value = entries.first().cloned().unwrap_or(json!({}));
@@ -357,6 +358,7 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
         let mut name = text(&d.value["name"]).to_owned();
         let response = ui.text_edit_singleline(&mut name).labelled_by(label.id);
         self.editor_control("Preset name", &response);
+        crate::editable(ui, &response);
         if response.changed() {
             d.value["name"] = json!(name);
         }
@@ -407,6 +409,7 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                 )
                 .labelled_by(caption.id);
             self.editor_control("Loading notes", &response);
+            crate::editable(ui, &response);
             if response.changed() {
                 d.value["notes"] = json!(notes);
             }
@@ -580,11 +583,9 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
 fn string_field(ui: &mut Ui, label: &str, v: &mut Value) {
     let caption = ui.label(label);
     let mut s = text(v).to_owned();
-    if ui
-        .text_edit_singleline(&mut s)
-        .labelled_by(caption.id)
-        .changed()
-    {
+    let r = ui.text_edit_singleline(&mut s).labelled_by(caption.id);
+    crate::editable(ui, &r);
+    if r.changed() {
         *v = json!(s);
     }
 }
@@ -606,6 +607,7 @@ fn numeric_field(
                     .speed(if integer { 1. } else { 0.1 }),
             )
             .labelled_by(caption.id);
+        crate::editable(ui, &response);
         if response.changed() {
             *v = if integer { json!(n as u64) } else { json!(n) };
         }
@@ -662,6 +664,7 @@ fn draft_length(
                     }),
             )
             .labelled_by(caption.id);
+        crate::editable(ui, &response);
         if response.changed() {
             *value = json!(n * factor);
         }

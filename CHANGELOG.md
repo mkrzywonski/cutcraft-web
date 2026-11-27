@@ -4,6 +4,10 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.26.0 — 2026-12-02
+
+- Start of M5: windows narrower than 600 points show a phone arrangement of the same desktop. One full-screen view at a time (Artwork, Cut lines, Overlay, Preview, Controls) is chosen with thumb-sized tabs, the desktop menus sit behind Menu, and the cut screens show the Mat or the cut controls with a large Stop while cutting. The phone's view choice stays in that browser. Tapping a text or number field opens the iOS keyboard.
+
 ## 0.25.16 — 2026-12-02
 
 - Keyboard focus follows fields through the mat and material editors. Duplicate presets receive available names. Cut screens show the cutter name, a separate orientation legend and clearer stop and cancellation messages. Installing a missing font rechecks the requesting design automatically. Artwork requests wait for pending edits.
