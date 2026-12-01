@@ -135,8 +135,8 @@ pub(crate) fn draw_orientation(
         egui::Stroke::new(2., ink),
     );
     painter.text(
-        top + egui::vec2(8., 16.),
-        egui::Align2::LEFT_CENTER,
+        top + egui::vec2(0., 26.),
+        egui::Align2::CENTER_TOP,
         "Load this edge first",
         egui::FontId::proportional(11.),
         ink,

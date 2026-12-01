@@ -338,14 +338,29 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
         self.record("Default for new designs", &default);
         let inches = self.remote.snapshot.ui.units == "inches";
         if material {
-            for (key, label, min, max) in [
-                ("blade", "Blade depth", 1., 10.),
-                ("force", "Force", 1., 33.),
-                ("speed", "Speed", 1., 10.),
-                ("passes", "Passes", 1., 3.),
+            ui.strong("Cut settings");
+            for (key, label, max) in [
+                ("blade", "Blade dial (set by hand)", 10),
+                ("force", "Force", 33),
+                ("speed", "Speed", 10),
             ] {
-                numeric_field(ui, label, &mut d.value[key], min, max, true);
+                let mut value = d.value[key].as_i64().unwrap_or(1);
+                if ui
+                    .add(egui::Slider::new(&mut value, 1..=max).text(label))
+                    .changed()
+                {
+                    d.value[key] = json!(value);
+                }
             }
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Cut");
+                let mut passes = d.value["passes"].as_i64().unwrap_or(1);
+                for (n, label) in [(1, "Once"), (2, "Twice"), (3, "Three times")] {
+                    if ui.radio_value(&mut passes, n, label).changed() {
+                        d.value["passes"] = json!(passes);
+                    }
+                }
+            });
             for (key, label) in [
                 ("mirror", "Mirrored"),
                 ("roll", "Suitable for roll cutting"),
@@ -357,7 +372,14 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
             }
             ui.label("Loading notes");
             let mut notes = text(&d.value["notes"]).to_owned();
-            if ui.text_edit_multiline(&mut notes).changed() {
+            if ui
+                .add(
+                    egui::TextEdit::multiline(&mut notes)
+                        .desired_rows(2)
+                        .hint_text("For example, load shiny carrier side down"),
+                )
+                .changed()
+            {
                 d.value["notes"] = json!(notes);
             }
             egui::CollapsingHeader::new("Advanced").show(ui, |ui| {
@@ -389,27 +411,41 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
             });
         } else {
             crate::mat::editor_diagram(ui, &d.value);
-            for (key, label, n) in [
-                ("outer_mm", "Outer size (width / height)", 2),
-                ("sticky_mm", "Sticky grid (left / top / right / bottom)", 4),
-                ("grid_origin_mm", "Ruler origin (left / top)", 2),
-                ("cut_origin_mm", "Cutter start corner (left / top)", 2),
-            ] {
-                ui.label(label);
-                for i in 0..n {
-                    draft_length(
-                        ui,
-                        &format!("{label} {}", i + 1),
-                        &mut d.value[key][i],
-                        0.,
-                        2000.,
-                        inches,
-                    );
+            let outer = [
+                number(&d.value["outer_mm"][0]),
+                number(&d.value["outer_mm"][1]),
+            ];
+            let sticky = &d.value["sticky_mm"];
+            let mut margins = [
+                sticky[0].clone(),
+                sticky[1].clone(),
+                json!(outer[0] - number(&sticky[2])),
+                json!(outer[1] - number(&sticky[3])),
+            ];
+            let previous_corner = json!([sticky[0], sticky[1]]);
+            for (i, label) in ["Mat width", "Mat height"].into_iter().enumerate() {
+                draft_length(ui, label, &mut d.value["outer_mm"][i], 0., 2000., inches);
+            }
+            ui.strong("Margins outside the sticky grid");
+            for (margin, label) in margins.iter_mut().zip(["Left", "Top", "Right", "Bottom"]) {
+                draft_length(ui, label, margin, 0., 2000., inches);
+            }
+            let corner = json!([margins[0], margins[1]]);
+            for origin in ["grid_origin_mm", "cut_origin_mm"] {
+                if d.value[origin] == previous_corner {
+                    d.value[origin] = corner.clone();
                 }
             }
-            for i in 0..4 {
+            d.value["sticky_mm"] = json!([
+                margins[0],
+                margins[1],
+                number(&d.value["outer_mm"][0]) - number(&margins[2]),
+                number(&d.value["outer_mm"][1]) - number(&margins[3])
+            ]);
+            ui.strong("Rulers");
+            for (i, edge) in ["Top", "Right", "Bottom", "Left"].into_iter().enumerate() {
                 let mut unit = text(&d.value["rulers"][i]).to_owned();
-                egui::ComboBox::from_id_salt(("ruler", i))
+                egui::ComboBox::from_label(format!("{edge} ruler"))
                     .selected_text(&unit)
                     .show_ui(ui, |ui| {
                         for u in ["inches", "centimetres", "none"] {
@@ -418,12 +454,33 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                     });
                 d.value["rulers"][i] = json!(unit);
             }
+            ui.collapsing("Ruler and cutter origins", |ui| {
+                for (key, label) in [
+                    ("grid_origin_mm", "Ruler zero"),
+                    ("cut_origin_mm", "Cutter start"),
+                ] {
+                    for (axis, edge) in ["left", "top"].into_iter().enumerate() {
+                        draft_length(
+                            ui,
+                            &format!("{label} from {edge}"),
+                            &mut d.value[key][axis],
+                            0.,
+                            2000.,
+                            inches,
+                        );
+                    }
+                }
+            });
             let mut class = text(&d.value["class"]).to_owned();
-            egui::ComboBox::from_label("Load length")
-                .selected_text(&class)
+            egui::ComboBox::from_label("Loads as")
+                .selected_text(if class == "mat12x24" {
+                    "12 × 24 in"
+                } else {
+                    "12 × 12 in"
+                })
                 .show_ui(ui, |ui| {
-                    for c in ["mat12x12", "mat12x24"] {
-                        ui.selectable_value(&mut class, c.into(), c);
+                    for (id, label) in [("mat12x12", "12 × 12 in"), ("mat12x24", "12 × 24 in")] {
+                        ui.selectable_value(&mut class, id.into(), label);
                     }
                 });
             d.value["class"] = json!(class);
@@ -437,7 +494,16 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
         }
         ui.separator();
         ui.horizontal(|ui| {
-            if self.button(ui, "Save changes", !self.remote.pending) {
+            if self.named_button(
+                ui,
+                if material {
+                    "Save material"
+                } else {
+                    "Save mat"
+                },
+                "Save changes",
+                !self.remote.pending,
+            ) {
                 let params = if material {
                     json!({"material":d.value,"rename_from":d.original,"default":d.default_preset})
                 } else {

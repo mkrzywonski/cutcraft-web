@@ -495,6 +495,8 @@ context.fetch=async(path)=>{
 };
 const olderRefresh=vm.runInContext('refresh()',context);await new Promise(r=>setImmediate(r));
 assert.equal(snapshotReads.length,1);
+vm.runInContext('pollRefresh()',context);
+assert.equal(vm.runInContext('refreshAgain',context),false,'Periodic ticks skip an in-flight read so slow polling can settle');
 const editing=vm.runInContext("dispatch({action:'command',params:{id:'design.size',params:{width_mm:25.4}}})",context);
 await new Promise(r=>setImmediate(r));
 const coalescedA=vm.runInContext('refresh()',context),coalescedB=vm.runInContext('refresh()',context);

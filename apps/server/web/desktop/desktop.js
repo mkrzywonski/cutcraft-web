@@ -154,6 +154,7 @@ function clearPrivate(){model.cancelling=false;document.querySelector("#font-fil
  model.snapshot={protocol:PROTOCOL,incarnation:'',revision:0,materials:[]};model.geometry={id:''};model.cut_preview={};model.cut_history={};model.history_error='';model.state={};model.library={};model.uploads={};model.fonts={};model.result={};
  model.start_recovery=null;clearPicture();document.title='CutCraft';live?.close();live=null;
 }
+function pollRefresh(){if(!refreshing)void refresh();}
 async function refresh(){
  if(refreshing){refreshAgain=true;return refreshFlight;}
  refreshing=true;
@@ -362,4 +363,4 @@ let dispatchQueue=Promise.resolve();
 window.CutCraft={state:()=>JSON.stringify(modelData),state_version:()=>modelVersion,state_update:()=>JSON.stringify({...modelData,picture:undefined}),picture_version:()=>pictureVersion,picture:()=>model.picture,on_change:callback=>{repaint=callback;},dispatch:s=>{const intent=JSON.parse(s);if(intent.action==='artwork' || (intent.action==='cutter'&&intent.params.action==='stop')){void dispatch(intent);}else{const scope=presentationScope();dispatchQueue=dispatchQueue.then(()=>{if(scope===presentationScope())return dispatch(intent);});}},inspect:s=>{controls=JSON.parse(s);},controls:()=>controls};
 document.querySelector('#file').addEventListener('change',e=>{void upload(e.target.files[0]);e.target.value='';});
 window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>{e.preventDefault();uploadMode={};void upload(e.dataTransfer.files[0]);});
-try{await refresh();await init();await start(document.querySelector('#cutcraft'));document.querySelector('#loading').hidden=true;setInterval(refresh,1000);}catch(e){document.querySelector('#loading').textContent=`CutCraft could not start: ${e.message}. Reload to try again.`;}
+try{await refresh();await init();await start(document.querySelector('#cutcraft'));document.querySelector('#loading').hidden=true;setInterval(pollRefresh,1000);}catch(e){document.querySelector('#loading').textContent=`CutCraft could not start: ${e.message}. Reload to try again.`;}

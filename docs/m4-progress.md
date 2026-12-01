@@ -923,3 +923,7 @@ and changes observed in the same animation frame share a repaint. Layout or artw
 request the new region immediately. Pointer pan and wheel/pinch zoom still debounce the region.
 Native artwork tests and JS transport regressions cover both behaviors, including account clearing.
 The workspace checks are recorded in /tmp/codex-m4-canvas-followup-full.log.
+
+### Preset editors and clean packaging (0.25.8–0.25.9)
+
+A clean checkout of a1ecc91 built the bundled desktop and server with the locked dependencies and reported version 0.25.8. The 0.25.9 mat editor exposes physical edge margins and named rulers. Material editing exposes blade, speed and force sliders and pass choices. The transport regression covers a timer tick arriving during an unfinished project read. Chromium passed the font upload, download and replacement workflow on the revised polling path.

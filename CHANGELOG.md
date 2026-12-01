@@ -4,6 +4,12 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.25.9 — 2026-12-01
+
+- Edit mat dimensions and sticky-grid margins by their measured edge, select rulers by side, and choose a labelled loading size. Material editing now has blade, force and speed sliders, explicit pass choices and loading-note guidance.
+
+- Skip periodic refresh ticks during an active refresh so slow connections can finish pending edits.
+
 ## 0.25.8 — 2026-12-01
 
 - Skip canvas updates for unchanged poll results and combine repaint requests within a frame. Request artwork immediately after layout changes while allowing pan and zoom gestures to settle.
