@@ -33,6 +33,10 @@ confidence-threshold = 0.9
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
+deny = [
+  { name = "curve25519-dalek", version = "<4.1.3" },
+  { name = "curve25519-dalek", version = ">4.1.3, <5.1.0" },
+]
 
 [sources]
 unknown-registry = "deny"
@@ -50,6 +54,8 @@ yanked = "deny"
 # age's translations) are reported.
 unmaintained = "workspace"
 ignore = [
+  # Revisit when age upgrades x25519-dalek. Other affected versions are banned above.
+  { id = "RUSTSEC-2026-0620", reason = "4.1.3 is used for unaffected X25519 operations and its AVX-512 backend requires nightly. SSH uses patched 5.1.0." },
   # Marvin: RSA private-key operations aren't constant-time, and there's no fix yet. Not
   # reachable here: the backup key is Ed25519 (apps/server/src/backups.rs), so RSA only verifies a
   # backup computer's host key, a public-key operation. Revisit if RSA keys are ever generated or

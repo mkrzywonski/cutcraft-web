@@ -900,3 +900,18 @@ serialization, unchanged-value suppression and coalesced repaint. The prepared f
 limits artwork debounce to actual gestures. New developer findings #194–195 take priority:
 whole-art aspect/viewport ownership and shared-session render livelock, plus bounded response
 lifetimes. Those rendering fixes are not included in this history commit.
+
+## 2026-12-01 — Tall artwork and concurrent viewers (0.25.7)
+
+The fallback preview now scales width and height together. Opening a new source clears its
+predecessor before the canvas can request a viewport. Two viewers can request different picture
+regions from the same project and receive both PNGs. Each browser discards its obsolete viewport
+and backs off failed requests. The server bounds rendering admission and releases stalled preview
+response buffers after 30 seconds, including when a transport never polls the body again.
+
+The two-viewer test reproduced HTTP 409 before the change and now receives two distinct PNGs.
+Tests cover the tall fallback, the viewport race and an unread or partially read response. All 526
+workspace tests, native and wasm Clippy, the locked build and the dependency audit pass.
+The SSH dependency uses curve25519-dalek 5.1.0. The project's advisory exception documents the
+remaining 4.1.3 dependency used for X25519 on stable Rust. Evidence is in
+`/tmp/codex-m4-render-final.log` and `/tmp/codex-m4-render-last.log`.

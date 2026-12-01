@@ -157,6 +157,9 @@ async function refreshOnce(){
   if(snapshot.protocol!==PROTOCOL)throw new Error('The server was updated. Reload this page.');
   const old=model.snapshot;
   if(old.incarnation && old.incarnation!==snapshot.incarnation)clearPrivate();
+  // Clear the old source before publishing the new snapshot. Once the canvas sees
+  // that snapshot it may already have requested its correctly sized viewport.
+  if((old.design?.opened_source_sha256 || old.design?.source_sha256)!==(snapshot.design?.opened_source_sha256 || snapshot.design?.source_sha256)){clearPicture();model.fonts={};fontCatalog=null;}
   restoreStart();
   model.snapshot=snapshot;model.state=state;model.connected=!model.start_recovery?.lookup_failed;
   document.title=(snapshot.design?.name?`${snapshot.design.name} — `:'')+'CutCraft';
@@ -179,8 +182,7 @@ async function refreshOnce(){
   }
   if(!snapshot.design){model.geometry={id:""};clearPicture();}
   const art=snapshot.design?.art;
-  if((old.design?.opened_source_sha256 || old.design?.source_sha256)!==(snapshot.design?.opened_source_sha256 || snapshot.design?.source_sha256)){clearPicture();model.fonts={};fontCatalog=null;}
-  if(art && pictureWanted?.art.id!==art.id){const region=art.bounds.map(n=>n/art.scale);const width=1200,height=Math.max(1,Math.min(1600,Math.round(width*(region[3]-region[1])/(region[2]-region[0]))));requestPicture(art,{art:art.id,region,zoom_step:0,width,height});}else void pumpPicture();
+  if(art && pictureWanted?.art.id!==art.id){const region=art.bounds.map(n=>n/art.scale);const scale=Math.min(1200/(region[2]-region[0]),1600/(region[3]-region[1]));const width=Math.max(1,Math.round((region[2]-region[0])*scale)),height=Math.max(1,Math.round((region[3]-region[1])*scale));requestPicture(art,{art:art.id,region,zoom_step:0,width,height});}else void pumpPicture();
   if(!live){live=new EventSource(`/api/v1/design/live?protocol=${PROTOCOL}`);live.addEventListener('snapshot',()=>refresh());live.onerror=()=>{model.connected=false;};}
   queueStartReconciliation(state);
   queueCutHistory();
@@ -193,15 +195,16 @@ function requestPicture(art,request){
  void pumpPicture();
 }
 async function pumpPicture(){
- if(pictureFlight || !pictureWanted || pictureWanted.key===model.picture_key)return;
+ if(pictureFlight || !pictureWanted || pictureWanted.key===model.picture_key || Date.now()<(pictureWanted.retryAt||0))return;
  const wanted=pictureWanted;pictureFlight=true;
  try{
   const {art,request}=wanted;const [x0,y0,x1,y1]=request.region;
   const q=new URLSearchParams({art:art.id,x0,y0,x1,y1,zoom_step:request.zoom_step,width:request.width,height:request.height});
-  const r=await fetch(`/api/v1/design/picture?${q}`,{headers:{'x-cutcraft-protocol':String(PROTOCOL)}});if(!r.ok)return;
+  const r=await fetch(`/api/v1/design/picture?${q}`,{headers:{'x-cutcraft-protocol':String(PROTOCOL)},signal:AbortSignal.timeout(35000)});if(!r.ok)throw new Error('Preview unavailable');
   const bytes=new Uint8Array(await r.arrayBuffer());let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));
   if(pictureWanted===wanted && presentationScope()===wanted.scope && model.snapshot.design?.art?.id===art.id){model.picture=btoa(s);model.picture_id=art.id;model.picture_key=wanted.key;model.picture_source=wanted.source;model.picture_region=request.region;}
- }catch{/* A failed region render keeps the last complete image; refresh retries. */}
+  wanted.failures=0;wanted.retryAt=0;
+ }catch{/* Keep the last complete image and back off instead of feeding a refusal loop. */wanted.failures=(wanted.failures||0)+1;wanted.retryAt=Date.now()+Math.min(8000,500*2**Math.min(wanted.failures-1,4));}
  finally{pictureFlight=false;if(pictureWanted && pictureWanted!==wanted)void pumpPicture();}
 }
 function savedBody(params){return {...params,key:key(),incarnation:model.snapshot.incarnation,revision:model.snapshot.revision};}

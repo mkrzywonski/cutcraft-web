@@ -164,7 +164,6 @@ impl Control {
 struct Active {
     id: u64,
     key: Option<String>,
-    picture: bool,
     control: Control,
 }
 fn request_key(request: &WorkerRequest) -> Option<String> {
@@ -294,7 +293,6 @@ impl Link {
             *session.active.lock().unwrap_or_else(|p| p.into_inner()) = Some(Active {
                 id,
                 key: request_key(request),
-                picture: matches!(request, WorkerRequest::Picture(_)),
                 control: control.clone(),
             });
             let cancelled = request_key(request).is_some_and(|key| {
@@ -339,7 +337,6 @@ struct Session {
     known: Mutex<std::collections::HashSet<String>>,
     cancelled: Mutex<std::collections::HashSet<String>>,
     current_key: Mutex<Option<String>>,
-    pictures: std::sync::atomic::AtomicU64,
     initializing: std::sync::atomic::AtomicBool,
     last_used: Mutex<Instant>,
     cached: Mutex<Option<cutcraft_web_protocol::SessionSnapshot>>,
@@ -441,7 +438,6 @@ impl Sessions {
             known: Mutex::new(std::collections::HashSet::new()),
             cancelled: Mutex::new(std::collections::HashSet::new()),
             current_key: Mutex::new(None),
-            pictures: std::sync::atomic::AtomicU64::new(0),
             initializing: std::sync::atomic::AtomicBool::new(false),
             last_used: Mutex::new(Instant::now()),
             cached: Mutex::new(None),
@@ -484,24 +480,9 @@ impl Sessions {
                 .unwrap_or_else(|p| p.into_inner())
                 .insert(key.clone());
         }
-        let picture = if matches!(request, WorkerRequest::Picture(_)) {
-            let generation = session
-                .pictures
-                .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
-                + 1;
-            let old = session
-                .active
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .clone()
-                .filter(|active| active.picture);
-            if let Some(old) = old {
-                old.control.cancel(old.id).await;
-            }
-            Some(generation)
-        } else {
-            None
-        };
+        // Render requests belong to independent viewers of this session. Let each
+        // admitted render finish; the browser discards replies for its own obsolete
+        // viewport. A session-wide generation lets viewers cancel each other forever.
         // A disconnected HTTP client must not leave an unread worker reply in the pipe.
         tokio::spawn(async move {
             let _capacity = capacity;
@@ -543,8 +524,7 @@ impl Sessions {
             set_phase(&session,match &request { WorkerRequest::Open(_)=>Some("Opening and making cut-ready…"),WorkerRequest::Picture(_)=>Some("Rendering preview…"),WorkerRequest::Command(_)|WorkerRequest::Export=>Some("Preparing…"),_=>None });
             *session.current_key.lock().unwrap_or_else(|p|p.into_inner())=key.clone();
             let worker=link.as_mut().expect("just started");
-            let obsolete=picture.is_some_and(|generation|generation!=session.pictures.load(std::sync::atomic::Ordering::SeqCst))
-                || key.as_ref().is_some_and(|key|session.cancelled.lock().unwrap_or_else(|p|p.into_inner()).contains(key));
+            let obsolete=key.as_ref().is_some_and(|key|session.cancelled.lock().unwrap_or_else(|p|p.into_inner()).contains(key));
             if obsolete { return Err(ApiError::new(409,"cancelled","Preparation was superseded or cancelled.")); }
             let font_request=matches!(request,WorkerRequest::Fonts|WorkerRequest::FontInspect{..}|WorkerRequest::FontDownload{..});
             if cancellable(&request) || font_request {
@@ -557,7 +537,7 @@ impl Sessions {
                 tokio::time::timeout(Duration::from_secs(30),worker.ask_inner(&request,Some(&session))).await
                     .unwrap_or_else(|_|Err("Font processing timed out.".into()))
             } else {worker.ask_inner(&request,Some(&session)).await};
-            let result = match answer {
+            match answer {
                 Ok(reply) => {
                     if let WorkerReply::Snapshot(snapshot) = &reply { cache_snapshot(&session,*snapshot.clone()); }
                     Ok(reply)
@@ -567,9 +547,7 @@ impl Sessions {
                     session.permit.lock().unwrap_or_else(|p| p.into_inner()).take();
                     Err(ApiError::new(503,"worker-stopped",format!("The design worker stopped ({e}). CutCraft will recover the last draft on the next request.")))
                 }
-            };
-            if picture.is_some_and(|generation|generation!=session.pictures.load(std::sync::atomic::Ordering::SeqCst)) { return Err(ApiError::new(409,"superseded","A newer preview was requested.")); }
-            result
+            }
         })
         .await
         .map_err(|e| ApiError::new(503, "worker-stopped", e.to_string()))?
@@ -1337,8 +1315,78 @@ pub struct UploadQuery {
     name: String,
 }
 
-/// Keep the permit until the last response byte is consumed or the reader disconnects.
-/// A slow preview reader can occupy one bounded slot, never the cutter's control path.
+/// Release stalled responses even when their body is never polled again. Keep
+/// only a small chunk outside the expiring buffer under transport backpressure.
+fn preview_body(
+    body: axum::body::Body,
+    permit: tokio::sync::OwnedSemaphorePermit,
+    lifetime: Duration,
+) -> axum::body::Body {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::task::Poll;
+    struct CancelTimer(tokio::task::JoinHandle<()>);
+    impl Drop for CancelTimer {
+        fn drop(&mut self) {
+            self.0.abort();
+        }
+    }
+    let state = Arc::new(Mutex::new(Some((
+        body.into_data_stream(),
+        permit,
+        axum::body::Bytes::new(),
+    ))));
+    let weak = Arc::downgrade(&state);
+    let expired = Arc::new(AtomicBool::new(false));
+    let signal = expired.clone();
+    let wake = Arc::new(futures_util::task::AtomicWaker::new());
+    let timer_wake = wake.clone();
+    let timer = CancelTimer(tokio::spawn(async move {
+        tokio::time::sleep(lifetime).await;
+        if let Some(state) = weak.upgrade() {
+            let mut held = state.lock().unwrap_or_else(|p| p.into_inner());
+            if held.take().is_some() {
+                signal.store(true, Ordering::SeqCst);
+            }
+            drop(held);
+            timer_wake.wake();
+        }
+    }));
+    axum::body::Body::from_stream(futures_util::stream::poll_fn(move |cx| {
+        let _keep_timer = &timer;
+        wake.register(cx.waker());
+        let mut held = state.lock().unwrap_or_else(|p| p.into_inner());
+        let Some((stream, _, pending)) = held.as_mut() else {
+            return if expired.swap(false, Ordering::SeqCst) {
+                Poll::Ready(Some(Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "Preview download timed out",
+                ))))
+            } else {
+                Poll::Ready(None)
+            };
+        };
+        if !pending.is_empty() {
+            return Poll::Ready(Some(Ok(pending.split_to(pending.len().min(64 * 1024)))));
+        }
+        match std::pin::Pin::new(stream).poll_next(cx) {
+            Poll::Ready(Some(Ok(bytes))) => {
+                *pending = bytes;
+                Poll::Ready(Some(Ok(pending.split_to(pending.len().min(64 * 1024)))))
+            }
+            Poll::Ready(Some(Err(error))) => {
+                held.take();
+                Poll::Ready(Some(Err(std::io::Error::other(error))))
+            }
+            Poll::Ready(None) => {
+                held.take();
+                Poll::Ready(None)
+            }
+            Poll::Pending => Poll::Pending,
+        }
+    }))
+}
+
+/// A slow preview occupies one bounded slot, never the cutter's control path.
 pub(crate) async fn preview_capacity(
     State(app): State<App>,
     request: axum::extract::Request,
@@ -1352,13 +1400,17 @@ pub(crate) async fn preview_capacity(
         )
         .into_response();
     };
-    let response = next.run(request).await;
+    let lifetime = Duration::from_secs(30);
+    let Ok(response) = tokio::time::timeout(lifetime, next.run(request)).await else {
+        return ApiError::new(
+            503,
+            "preview-timeout",
+            "The preview took too long. Try again.",
+        )
+        .into_response();
+    };
     let (parts, body) = response.into_parts();
-    let stream = futures_util::stream::unfold(
-        (body.into_data_stream(), permit),
-        |(mut stream, permit)| async move { stream.next().await.map(|chunk| (chunk, (stream, permit))) },
-    );
-    Response::from_parts(parts, axum::body::Body::from_stream(stream))
+    Response::from_parts(parts, preview_body(body, permit, lifetime))
 }
 
 /// Admit upload bodies before buffering them. Cutter controls never acquire this permit.
@@ -1931,6 +1983,62 @@ pub async fn update(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn unread_preview_expires_and_releases_its_buffer_and_slot() {
+        use http_body_util::BodyExt;
+        let slots = Arc::new(tokio::sync::Semaphore::new(1));
+        let bytes = vec![7u8; 256 * 1024];
+        let mut body = preview_body(
+            axum::body::Body::from(bytes),
+            slots.clone().acquire_owned().await.unwrap(),
+            Duration::from_millis(20),
+        );
+        let first = body.frame().await.unwrap().unwrap().into_data().unwrap();
+        assert_eq!(first.len(), 64 * 1024);
+        assert_eq!(slots.available_permits(), 0);
+        // No further body polling: the transport could be stuck on its first chunk.
+        let permit = tokio::time::timeout(Duration::from_secs(1), slots.clone().acquire_owned())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            body.collect().await.is_err(),
+            "expiry must not look like a complete image"
+        );
+        drop(permit);
+        let unpolled = preview_body(
+            axum::body::Body::from("unread"),
+            slots.clone().acquire_owned().await.unwrap(),
+            Duration::from_millis(20),
+        );
+        let permit = tokio::time::timeout(Duration::from_secs(1), slots.clone().acquire_owned())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(unpolled.collect().await.is_err());
+        drop(permit);
+        let disconnected = preview_body(
+            axum::body::Body::from("unread"),
+            slots.clone().acquire_owned().await.unwrap(),
+            Duration::from_secs(60),
+        );
+        drop(disconnected);
+        assert_eq!(
+            slots.available_permits(),
+            1,
+            "disconnect releases immediately"
+        );
+        let complete = preview_body(
+            axum::body::Body::from("complete"),
+            slots.clone().acquire_owned().await.unwrap(),
+            Duration::from_secs(60),
+        );
+        assert_eq!(
+            complete.collect().await.unwrap().to_bytes().as_ref(),
+            b"complete"
+        );
+        assert_eq!(slots.available_permits(), 1);
+    }
 
     fn principal(id: &str) -> Principal {
         Principal {

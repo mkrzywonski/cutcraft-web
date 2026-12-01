@@ -4,6 +4,12 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.25.7 — 2026-12-01
+
+- Let viewers of the same project render different artwork regions without cancelling each other. Bound stalled preview responses and back off failed picture requests.
+- Preserve tall artwork proportions and keep the canvas viewport request when a newly opened source finishes loading.
+- Update the SSH curve library to 5.1.0 for RUSTSEC-2026-0620. Document the unaffected X25519-only 4.1.3 dependency and ban other affected versions.
+
 ## 0.25.6 — 2026-12-01
 
 - Keep raw driver/storage error details out of browser and MCP cut history. Show stable outcome guidance while retaining the original diagnostic record privately on the server.

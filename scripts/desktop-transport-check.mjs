@@ -531,3 +531,43 @@ assert.ok(context.window.CutCraft.picture_version()>imageVersion);
 assert.equal(context.window.CutCraft.picture(),'','Account changes clear the separate image channel');
 assert.equal(JSON.parse(context.window.CutCraft.state_update()).snapshot.incarnation,'');
 console.log('PASS: canvas updates are versioned, nested changes repaint, and image bytes stay separate and private');
+
+context.refresh=realRefresh;
+vm.runInContext("clearPrivate();model.me={mode:'open',principal:'art-owner'}",context);
+let releaseGeometry, geometryWaiting=false, holdGeometry=true;
+const geometryWait=new Promise(r=>releaseGeometry=r), artRequests=[];
+context.fetch=async path=>{
+ let value;
+ if(path.endsWith('/me'))value={mode:'open',principal:'art-owner'};
+ else if(path.endsWith('/snapshot'))value={protocol:9,incarnation:'portrait-session',revision:1,ui:{screen:'side-by-side'},design:{source_sha256:'portrait-source',geometry:{id:'portrait-geometry'},art:{id:'portrait-art',bounds:[0,0,70,112],scale:1}}};
+ else if(path.endsWith('/state'))value={cutters:[]};
+ else if(path.endsWith('/geometry')){geometryWaiting=true;if(holdGeometry)await geometryWait;value={id:'portrait-geometry'};}
+ else if(path.includes('/picture?')){artRequests.push(new URL(path,'http://example.test').searchParams);return {ok:true,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer};}
+ else throw Error('Unexpected artwork request '+path);
+ return {ok:true,status:200,json:async()=>value};
+};
+const sourceRefresh=realRefresh();
+while(!geometryWaiting)await new Promise(r=>setImmediate(r));
+vm.runInContext("requestPicture(model.snapshot.design.art,{art:'portrait-art',region:[-10,-10,80,130],zoom_step:4,width:640,height:996})",context);
+releaseGeometry();await sourceRefresh;await new Promise(r=>setImmediate(r));
+assert.equal(vm.runInContext('pictureWanted.request.zoom_step',context),4,'Publishing the new source must not clear the canvas viewport after it has requested a picture');
+assert.equal(artRequests.length,1,'Fallback must not replace the canvas render during geometry loading');
+holdGeometry=false;
+vm.runInContext('clearPrivate()',context);
+await realRefresh();await new Promise(r=>setImmediate(r));
+const fallback=artRequests.at(-1);
+assert.equal(Number(fallback.get('width')),1000);
+assert.equal(Number(fallback.get('height')),1600,'Tall fallback scales both sides, preserving its whole region');
+console.log('PASS: tall artwork keeps its aspect and a canvas viewport survives source refresh');
+
+let previewClock=10000,failedPictures=0;
+context.Date=class extends Date {static now(){return previewClock;}};
+context.fetch=async()=>{failedPictures++;return {ok:false,status:409};};
+vm.runInContext("clearPicture();model.picture='previous-complete';model.picture_key='previous-key';requestPicture(model.snapshot.design.art,{art:'portrait-art',region:[0,0,70,112],zoom_step:0,width:1000,height:1600})",context);
+await new Promise(r=>setImmediate(r));
+await vm.runInContext('pumpPicture()',context);assert.equal(failedPictures,1);
+previewClock+=500;await vm.runInContext('pumpPicture()',context);assert.equal(failedPictures,2);
+previewClock+=500;await vm.runInContext('pumpPicture()',context);assert.equal(failedPictures,2,'Repeated refusals increase the retry delay');
+previewClock+=500;await vm.runInContext('pumpPicture()',context);assert.equal(failedPictures,3);
+assert.equal(vm.runInContext('model.picture',context),'previous-complete');
+console.log('PASS: refused previews back off without discarding the last complete image');

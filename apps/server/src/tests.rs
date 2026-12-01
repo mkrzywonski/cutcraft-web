@@ -2436,6 +2436,32 @@ async fn two_people_have_separate_sessions_and_private_areas() {
 }
 
 #[tokio::test]
+async fn concurrent_viewers_receive_different_regions_without_cancelling_each_other() {
+    let h = harness();
+    open_star(&h.app, None).await;
+    let snapshot = now(&h.app, None).await;
+    let art = snapshot["design"]["art"]["id"].as_str().unwrap();
+    let wide = format!(
+        "/api/v1/design/picture?art={art}&x0=0&y0=0&x1=80&y1=60&zoom_step=0&width=400&height=300"
+    );
+    let tall = format!(
+        "/api/v1/design/picture?art={art}&x0=0&y0=0&x1=40&y1=60&zoom_step=0&width=200&height=300"
+    );
+    let (a, b) = tokio::join!(
+        send_raw(&h.app, design("GET", &wide, Body::empty(), None)),
+        send_raw(&h.app, design("GET", &tall, Body::empty(), None)),
+    );
+    let mut pictures = Vec::new();
+    for response in [a, b] {
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+        pictures.push(bytes);
+    }
+    assert_ne!(pictures[0], pictures[1]);
+}
+
+#[tokio::test]
 async fn uploads_are_listed_and_reopened_by_owned_id_only_by_their_owner() {
     let h = harness();
     let users = &h.app.service.users;

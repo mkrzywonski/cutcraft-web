@@ -11,6 +11,8 @@ let next=0;const waiting=new Map();
 ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(!m.id)return;const p=waiting.get(m.id);waiting.delete(m.id);m.error?p.reject(Error(JSON.stringify(m.error))):p.resolve(m.result);});
 const assetResponses=[];
 const fontResponses=[];
+const pictureRequests=[];
+ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.method==='Network.requestWillBeSent' && m.params.request.url.includes('/api/v1/design/picture?'))pictureRequests.push(m.params.request.url);});
 ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.method==='Network.responseReceived' && m.params.response.url.includes('/api/v1/fonts'))fontResponses.push({url:m.params.response.url,status:m.params.response.status});});
 ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.method==='Network.responseReceived' && m.params.response.url.includes('/desktop/assets/'))assetResponses.push(m.params.response);});
 function cdp(method,params={}){return new Promise((resolve,reject)=>{let id=++next;waiting.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});}
@@ -118,6 +120,21 @@ await until(async()=>!(await state()).snapshot.design && !(await state()).pendin
 console.log('PASS: missing-font upload and reprepare, project font listing, exact download, replacement, removal and saved letter shapes');
 const doc=await cdp('DOM.getDocument');
 const input=await cdp('DOM.querySelector',{nodeId:doc.root.nodeId,selector:'#file'});
+// A tall authored source must include both its top circle and bottom marker without stretching.
+const tallDesign=`${artifacts}/tall-artwork.svg`;
+await fs.writeFile(tallDesign,'<svg xmlns="http://www.w3.org/2000/svg" width="70mm" height="112mm" viewBox="0 0 70 112"><circle cx="35" cy="20" r="12" fill="#008844"/><path d="M10 100H60V107H10Z" fill="#223344"/></svg>');
+await cdp('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[tallDesign]});
+await until(async()=>{const s=await state();return !s.pending && s.snapshot.design?.cut_ready && s.picture && s.picture_id===s.snapshot.design.art.id;},'Tall artwork appears');
+await sleep(700);
+const tallState=await state(),png=Buffer.from(tallState.picture,'base64'),pw=png.readUInt32BE(16),ph=png.readUInt32BE(20);
+const [tx0,ty0,tx1,ty1]=tallState.picture_region;
+if(Math.abs(pw*(ty1-ty0)-ph*(tx1-tx0))>Math.max(tx1-tx0,ty1-ty0))throw Error('Tall image pixels do not match the displayed region aspect');
+const lastPicture=new URL(pictureRequests.at(-1)).searchParams;
+if(['x0','y0','x1','y1'].some((k,i)=>Math.abs(Number(lastPicture.get(k))-tallState.picture_region[i])>.001))throw Error('The final viewport request is not the displayed image');
+await fs.writeFile(`${artifacts}/tall-artwork.png`,Buffer.from((await cdp('Page.captureScreenshot',{format:'png'})).data,'base64'));
+await click('Menu File');await click('Close design');await click('Close design');
+await until(async()=>!(await state()).snapshot.design && !(await state()).pending,'Close tall artwork');
+console.log('PASS: tall artwork PNG aspect and final displayed viewport match');
 // White source paths must remain one visible contour, regardless of theme or view.
 const whiteDesign=`${artifacts}/white-contour.svg`;
 await fs.writeFile(whiteDesign,'<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><path fill="#ffffff" d="M20 20H50V50H20Z"/></svg>');
