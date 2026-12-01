@@ -877,3 +877,26 @@ without a halo. The browser creates its own white SVG and captures all six view/
 Fmt, native/wasm Clippy, **524 workspace tests with desktop assets**, locked build, dependency
 audit and the full desktop simulator workflow pass. Evidence: `/tmp/codex-m4-magenta-full.log`
 and `/tmp/cutcraft-desktop-check.eHuOsG`. No hardware used.
+
+## 2026-12-01 — Private history diagnostics (0.25.6)
+
+Addresses #177's history finding. Browser/MCP cut history now derives its explanation from the
+recorded outcome rather than publishing truncated raw driver/storage errors. The private journal
+retains the original diagnostic. The regression first reproduced a path-bearing error in history
+(`/tmp/codex-m4-history-red.log`), then verifies that the public result retains its Interrupted
+status and useful guidance without paths, credential-like text or protocol bytes.
+
+Fmt, native/wasm Clippy, **524 Rust tests with desktop assets**, locked build and audit passed.
+All **22 authored browser fixtures** completed open/answer/Undo/Redo/Save; cases with a 1.0.5
+observation match it (the additional mountain-badge fixture has no reference observation).
+The uncertain-Start, reload/retry/Stop, save-conflict and account-isolation browser checks passed.
+Their click helper now waits for the extended busy state before ordinary actions, like the main
+browser suite; Stop remains independent. Evidence: `/tmp/codex-m4-history-full.log`,
+`/tmp/cutcraft-fixture-check.DIHKK3`, `/tmp/codex-m4-history-uncertainty.log`,
+`/tmp/cutcraft-uncertainty-check.TqFF5o`. No hardware used.
+
+New review #192 confirms the correctness of 0.25.3–0.25.4 and requests cheaper raw-model
+serialization, unchanged-value suppression and coalesced repaint. The prepared follow-up also
+limits artwork debounce to actual gestures. New developer findings #194–195 take priority:
+whole-art aspect/viewport ownership and shared-session render livelock, plus bounded response
+lifetimes. Those rendering fixes are not included in this history commit.

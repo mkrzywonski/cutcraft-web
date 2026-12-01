@@ -309,12 +309,18 @@ impl Service {
                     Some("not-run") => "Refused",
                     _ => "Outcome pending",
                 };
-                let reason: String = outcome
-                    .and_then(|v| v["reason"].as_str())
-                    .unwrap_or_default()
-                    .chars()
-                    .take(1024)
-                    .collect();
+                // Driver/storage errors stay in the private journal. Even a short raw
+                // error can contain a path, credentials or protocol bytes.
+                let reason = match ended {
+                    Some("stopped") => "The cut was stopped before completion.",
+                    Some("interrupted") => {
+                        "The cut was interrupted. Check the cutter and material before trying again."
+                    }
+                    Some("not-run") => {
+                        "The cut could not start. Review the cutter status before trying again."
+                    }
+                    _ => "",
+                };
                 json!({"execution":record.execution,"cutter":record.cutter,"job_id":record.job_id,
                 "revision":record.revision,"kind":record.kind,"started":record.started,
                 "status":status,"reason":reason})

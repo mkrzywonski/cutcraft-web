@@ -389,6 +389,26 @@ async fn problem_report_allowlist_omits_raw_errors_and_other_peoples_plan() {
             reason: "/private/secret-design.svg token=private-value M123,456".into(),
         }),
     );
+    let (status, history) = send(
+        &h.app,
+        get("/api/v1/cutters/practice/history", "cameo-pi.local"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(history["executions"][0]["status"], "Interrupted");
+    assert!(
+        !history["executions"][0]["reason"]
+            .as_str()
+            .unwrap()
+            .is_empty()
+    );
+    let public_history = history.to_string();
+    for private in ["/private/", "secret-design", "private-value", "M123,456"] {
+        assert!(
+            !public_history.contains(private),
+            "history leaked {private}"
+        );
+    }
     let owner = Actor {
         principal: "other-owner".into(),
         user: Some("Private name".into()),
