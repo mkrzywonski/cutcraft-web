@@ -235,9 +235,11 @@ impl Desktop {
                 Color32::from_rgb(236, 240, 238)
             },
         );
+        let mut artwork_interacting = false;
         if !mat {
             let middle = response.dragged_by(egui::PointerButton::Middle);
             if middle || response.dragged_by(egui::PointerButton::Primary) {
+                artwork_interacting = true;
                 self.pan += ui.input(|i| i.pointer.delta());
             }
             if response.hovered() {
@@ -249,6 +251,7 @@ impl Desktop {
                         i.pointer.hover_pos(),
                     )
                 });
+                artwork_interacting |= zoom != 1. || scroll != Vec2::ZERO;
                 if zoom != 1. {
                     if let Some(pointer) = pointer {
                         let panes = if self.screen() == "side-by-side" {
@@ -328,7 +331,14 @@ impl Desktop {
                 )
             };
             if !mat && pane == 0 {
-                self.request_artwork(ui, painter.clip_rect(), origin, bounds, scale);
+                self.request_artwork(
+                    ui,
+                    painter.clip_rect(),
+                    origin,
+                    bounds,
+                    scale,
+                    artwork_interacting,
+                );
             }
             let page = Rect::from_min_max(point(bounds[0], bounds[1]), point(bounds[2], bounds[3]));
             painter.rect_filled(page, 2, Color32::WHITE);

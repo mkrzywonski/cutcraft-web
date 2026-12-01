@@ -915,3 +915,11 @@ workspace tests, native and wasm Clippy, the locked build and the dependency aud
 The SSH dependency uses curve25519-dalek 5.1.0. The project's advisory exception documents the
 remaining 4.1.3 dependency used for X25519 on stable Rust. Evidence is in
 `/tmp/codex-m4-render-final.log` and `/tmp/codex-m4-render-last.log`.
+
+## 2026-12-01 — Idle canvas and viewport requests (0.25.8)
+
+Unchanged poll results no longer wake the canvas. State serialization uses the raw browser model,
+and changes observed in the same animation frame share a repaint. Layout or artwork changes
+request the new region immediately. Pointer pan and wheel/pinch zoom still debounce the region.
+Native artwork tests and JS transport regressions cover both behaviors, including account clearing.
+The workspace checks are recorded in /tmp/codex-m4-canvas-followup-full.log.

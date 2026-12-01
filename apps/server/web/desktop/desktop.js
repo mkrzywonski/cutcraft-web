@@ -2,8 +2,13 @@
 // Mutations retain the exact request through a lost reply; no optimistic project state.
 import init, {start} from '/desktop/pkg/cutcraft_ui.js';
 const PROTOCOL=9;
-let modelVersion=0,pictureVersion=0,repaint=null;
-const trackedObjects=new WeakMap();
+let modelVersion=0,pictureVersion=0,repaint=null,repaintQueued=false;
+const trackedObjects=new WeakMap(),rawObjects=new WeakMap(),modelValues=new Map();
+const raw=value=>value && typeof value==='object'?(rawObjects.get(value)||value):value;
+function modelChanged(){
+ modelVersion++;
+ if(repaint && !repaintQueued){repaintQueued=true;requestAnimationFrame(()=>{repaintQueued=false;repaint?.();});}
+}
 // Nested interaction state (preferences, recovery flags) also wakes the canvas. The
 // transport remains the only writer; the canvas still submits validated commands.
 function tracked(value){
@@ -11,10 +16,26 @@ function tracked(value){
  if(trackedObjects.has(value))return trackedObjects.get(value);
  const proxy=new Proxy(value,{
   get:(target,key)=>tracked(Reflect.get(target,key)),
-  set:(target,key,next)=>{const changed=Reflect.set(target,key,next);if(changed){if(target===modelData && key==='picture')pictureVersion++;modelVersion++;repaint?.();}return changed;},
-  deleteProperty:(target,key)=>{const changed=Reflect.deleteProperty(target,key);if(changed){modelVersion++;repaint?.();}return changed;}
+  set:(target,key,next)=>{
+   next=raw(next);
+   if(Object.is(raw(target[key]),next))return true;
+   if(target===modelData && next!==null && typeof next==='object'){
+    const signature=JSON.stringify(next);
+    const previous=modelValues.has(key)?modelValues.get(key):JSON.stringify(target[key]);
+    if(previous===signature)return true;
+    modelValues.set(key,signature);
+   }else if(target===modelData){
+    modelValues.delete(key);
+   }else{
+    modelValues.clear();
+   }
+   const changed=Reflect.set(target,key,next);
+   if(changed){if(target===modelData && key==='picture')pictureVersion++;modelChanged();}
+   return changed;
+  },
+  deleteProperty:(target,key)=>{if(!Object.hasOwn(target,key))return true;const changed=Reflect.deleteProperty(target,key);if(changed){modelValues.clear();modelChanged();}return changed;}
  });
- trackedObjects.set(value,proxy);trackedObjects.set(proxy,proxy);return proxy;
+ trackedObjects.set(value,proxy);trackedObjects.set(proxy,proxy);rawObjects.set(proxy,value);return proxy;
 }
 const modelData={snapshot:{protocol:PROTOCOL,incarnation:"",revision:0,materials:[]},geometry:{id:""},state:{},library:{},uploads:{},me:{},connected:false,pending:false,message:'',result:{},result_id:0,picture:'',picture_id:''};
 const model=tracked(modelData);
@@ -51,7 +72,7 @@ function sameStart(saved){
 function saveStart(saved){
  // Store before sending motion, so reload cannot turn an unknown outcome into a new Start.
  sessionStorage.setItem(startStorageKey(saved.owner),JSON.stringify(saved));
- if(model.me.principal===saved.owner)model.start_recovery=saved;
+ if(model.me.principal===saved.owner)model.start_recovery={...saved};
 }
 function clearStart(saved){
  if(!sameStart(saved))return false;
@@ -338,7 +359,7 @@ async function dispatch({action,params:p}){
 }
 const presentationScope=()=>JSON.stringify([model.me.principal,model.snapshot.incarnation,model.snapshot.design?.opened_source_sha256 || model.snapshot.design?.source_sha256]);
 let dispatchQueue=Promise.resolve();
-window.CutCraft={state:()=>JSON.stringify(model),state_version:()=>modelVersion,state_update:()=>JSON.stringify({...model,picture:undefined}),picture_version:()=>pictureVersion,picture:()=>model.picture,on_change:callback=>{repaint=callback;},dispatch:s=>{const intent=JSON.parse(s);if(intent.action==='artwork' || (intent.action==='cutter'&&intent.params.action==='stop')){void dispatch(intent);}else{const scope=presentationScope();dispatchQueue=dispatchQueue.then(()=>{if(scope===presentationScope())return dispatch(intent);});}},inspect:s=>{controls=JSON.parse(s);},controls:()=>controls};
+window.CutCraft={state:()=>JSON.stringify(modelData),state_version:()=>modelVersion,state_update:()=>JSON.stringify({...modelData,picture:undefined}),picture_version:()=>pictureVersion,picture:()=>model.picture,on_change:callback=>{repaint=callback;},dispatch:s=>{const intent=JSON.parse(s);if(intent.action==='artwork' || (intent.action==='cutter'&&intent.params.action==='stop')){void dispatch(intent);}else{const scope=presentationScope();dispatchQueue=dispatchQueue.then(()=>{if(scope===presentationScope())return dispatch(intent);});}},inspect:s=>{controls=JSON.parse(s);},controls:()=>controls};
 document.querySelector('#file').addEventListener('change',e=>{void upload(e.target.files[0]);e.target.value='';});
 window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>{e.preventDefault();uploadMode={};void upload(e.dataTransfer.files[0]);});
 try{await refresh();await init();await start(document.querySelector('#cutcraft'));document.querySelector('#loading').hidden=true;setInterval(refresh,1000);}catch(e){document.querySelector('#loading').textContent=`CutCraft could not start: ${e.message}. Reload to try again.`;}

@@ -4,12 +4,13 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const source=(await readFile(new URL('../apps/server/web/desktop/desktop.js',import.meta.url),'utf8'))
  .replace(/^import .*;$/m,'').split('try{await refresh();await init();')[0];
-const calls=[];
+const calls=[], repaintFrames=[];
 let turn='another-copy', refusePreview=false, incarnation='session', previewGate=null, queue=[{job:{job_id:'my-copy'}}], activity='idle', cutting=null, execution=null, designView=null, meIdentity={mode:'open',principal:'household'};
 const startStorage=new Map();
 const context=vm.createContext({
  sessionStorage:{getItem:key=>startStorage.get(key)??null,setItem:(key,value)=>startStorage.set(key,value),removeItem:key=>startStorage.delete(key)},
  console,URLSearchParams,FormData,TypeError,Uint8Array,AbortSignal,
+ requestAnimationFrame:callback=>repaintFrames.push(callback),
  crypto:{randomUUID:()=> 'test-key'},
  localStorage:{getItem:()=>null,setItem(){}},
  document:{cookie:'',querySelector:()=>({addEventListener(){},remove(){}})},
@@ -515,7 +516,9 @@ context.window.CutCraft.on_change(()=>repaints++);
 const beforeVersion=context.window.CutCraft.state_version();
 vm.runInContext("model.preferences={cutter:'practice'};model.preferences.cutter='other';model.start_recovery={lookup_failed:false};model.start_recovery.lookup_failed=true;model.picture='large-image-bytes';model.picture_key='picture/one'",context);
 assert.ok(context.window.CutCraft.state_version()>beforeVersion);
-assert.equal(repaints,6,'Nested recovery/preferences changes wake the canvas too');
+assert.equal(repaints,0,'State writes coalesce before the next animation frame');
+assert.equal(repaintFrames.length,1);repaintFrames.shift()();
+assert.equal(repaints,1,'Nested recovery/preferences changes share one canvas wakeup');
 const stableVersion=context.window.CutCraft.state_version();
 const imageVersion=context.window.CutCraft.picture_version();
 const update=JSON.parse(context.window.CutCraft.state_update());
@@ -531,6 +534,18 @@ assert.ok(context.window.CutCraft.picture_version()>imageVersion);
 assert.equal(context.window.CutCraft.picture(),'','Account changes clear the separate image channel');
 assert.equal(JSON.parse(context.window.CutCraft.state_update()).snapshot.incarnation,'');
 console.log('PASS: canvas updates are versioned, nested changes repaint, and image bytes stay separate and private');
+
+while(repaintFrames.length)repaintFrames.shift()();
+const equalVersion=context.window.CutCraft.state_version();
+vm.runInContext('model.snapshot=JSON.parse(JSON.stringify(model.snapshot));model.connected=model.connected;model.me=JSON.parse(JSON.stringify(model.me));model.geometry=JSON.parse(JSON.stringify(model.geometry));delete model.nonexistent',context);
+assert.equal(context.window.CutCraft.state_version(),equalVersion,'Equal poll responses and absent deletes do not repaint');
+assert.equal(repaintFrames.length,0);
+vm.runInContext("model.preferences.cutter='changed-after-poll';delete model.preferences.cutter;model.snapshot={...model.snapshot,revision:100}",context);
+assert.ok(context.window.CutCraft.state_version()>equalVersion);
+assert.equal(repaintFrames.length,1,'Real changes still coalesce to one wake');repaintFrames.shift()();
+vm.runInContext("model.me={principal:'alias-owner'};const aliasedStart={owner:'alias-owner',cutter:'practice',body:{key:'alias-key'}};saveStart(aliasedStart);aliasedStart.lookup_failed=true;saveStart(aliasedStart)",context);
+assert.equal(JSON.parse(context.window.CutCraft.state_update()).start_recovery.lookup_failed,true,'Republishing recovery flags is observable even from a retained input object');
+console.log('PASS: equal reads remain quiet, real nested/deleted state wakes once, and recovery aliases remain observable');
 
 context.refresh=realRefresh;
 vm.runInContext("clearPrivate();model.me={mode:'open',principal:'art-owner'}",context);

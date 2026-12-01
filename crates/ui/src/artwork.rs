@@ -40,6 +40,7 @@ impl Desktop {
         origin: Pos2,
         bounds: [f64; 4],
         scale: f32,
+        interacting: bool,
     ) {
         let Some(art) = self
             .remote
@@ -67,24 +68,21 @@ impl Desktop {
             f64::from(scale * ui.ctx().pixels_per_point()),
         );
         let now = ui.input(|i| i.time);
-        if self
-            .art_requested
-            .as_ref()
-            .is_none_or(|(previous, _)| previous != &request)
-        {
-            self.art_requested = Some((request.clone(), now));
+        if interacting {
+            self.art_settle_until = now + 0.12;
         }
-        let settled = self
-            .art_requested
+        let settled = now >= self.art_settle_until;
+        let new_art = self
+            .art_sent
             .as_ref()
-            .is_some_and(|(_, since)| now - since >= 0.12);
-        if self.art_sent.as_ref() != Some(&request) && !settled {
-            // State updates and gestures wake the canvas; an unfinished debounce
-            // also needs its own wakeup now that idle frames are not polled.
+            .is_none_or(|previous| previous.art != request.art);
+        if self.art_sent.as_ref() != Some(&request) && !settled && !new_art {
             ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(120));
+                .request_repaint_after(std::time::Duration::from_secs_f64(
+                    self.art_settle_until - now,
+                ));
         }
-        if self.art_sent.as_ref() != Some(&request) && (settled || self.art_sent.is_none()) {
+        if self.art_sent.as_ref() != Some(&request) && (settled || new_art) {
             self.send(
                 "artwork",
                 serde_json::to_value(&request).unwrap_or_default(),
@@ -109,12 +107,12 @@ mod tests {
             ..Default::default()
         });
         let ctx = egui::Context::default();
-        for (time, pan, expected) in [
-            (0., 0., 1),
-            (1., 50., 1),
-            (1.1, 100., 1),
-            (1.21, 100., 1),
-            (1.23, 100., 2),
+        for (time, pan, interacting, expected) in [
+            (0., 0., false, 1),
+            (1., 50., true, 1),
+            (1.1, 100., true, 1),
+            (1.21, 100., false, 1),
+            (1.23, 100., false, 2),
         ] {
             let mut output = ctx.run_ui(
                 egui::RawInput {
@@ -128,11 +126,62 @@ mod tests {
                         Pos2::new(pan, 0.),
                         [0., 0., 100., 100.],
                         4.,
+                        interacting,
                     );
                 },
             );
             output.textures_delta.clear();
             assert_eq!(desktop.intents.len(), expected, "time {time}");
+        }
+    }
+
+    #[test]
+    fn layout_and_art_changes_request_a_picture_without_gesture_debounce() {
+        let mut desktop = Desktop::default();
+        desktop.remote.snapshot.design = Some(cutcraft_web_protocol::DesignView {
+            art: Some(ArtView {
+                id: "art-one".into(),
+                design_revision: 1,
+                bounds: [0., 0., 100., 100.],
+                scale: 1.,
+            }),
+            ..Default::default()
+        });
+        let ctx = egui::Context::default();
+        for (time, width, art, count) in [
+            (0., 400., "art-one", 1),
+            (0.01, 600., "art-one", 2),
+            (0.02, 600., "art-two", 3),
+            (0.03, 600., "art-two", 3),
+        ] {
+            desktop
+                .remote
+                .snapshot
+                .design
+                .as_mut()
+                .unwrap()
+                .art
+                .as_mut()
+                .unwrap()
+                .id = art.into();
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ui| {
+                    desktop.request_artwork(
+                        ui,
+                        Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 400.)),
+                        Pos2::ZERO,
+                        [0., 0., 100., 100.],
+                        4.,
+                        false,
+                    );
+                },
+            );
+            output.textures_delta.clear();
+            assert_eq!(desktop.intents.len(), count, "time {time}");
         }
     }
 
