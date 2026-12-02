@@ -4,6 +4,10 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.26.1 — 2026-12-02
+
+- The window's size chooses the layout: the phone arrangement below 600 CSS pixels wide or 480 tall, the desktop otherwise, including every full-screen iPad. It switches live on rotation or resize, with a 20-pixel margin against flicker. Every window opens the workspace, the old stored layout preference is cleared, and the View menu's Phone layout item is gone.
+
 ## 0.26.0 — 2026-12-02
 
 - Start of M5: windows narrower than 600 points show a phone arrangement of the same desktop. One full-screen view at a time (Artwork, Cut lines, Overlay, Preview, Controls) is chosen with thumb-sized tabs, the desktop menus sit behind Menu, and the cut screens show the Mat or the cut controls with a large Stop while cutting. The phone's view choice stays in that browser. Tapping a text or number field opens the iOS keyboard.

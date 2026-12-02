@@ -164,9 +164,6 @@ impl Desktop {
                 if self.menu_item(ui, "Reset panel layout", true) {
                     self.command("settings.panel", json!({"order":[],"locked":[],"open":{}}));
                 }
-                if self.menu_item(ui, "Phone layout", true) {
-                    self.send("layout", json!({"layout":"compact"}));
-                }
             });
             self.record("Menu View", &menu.response);
             let menu = ui.menu_button("Cut", |ui| {

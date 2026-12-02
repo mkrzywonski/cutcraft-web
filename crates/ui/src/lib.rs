@@ -99,6 +99,8 @@ pub struct Desktop {
     pub phone: bool,
     pub phone_tab: phone::PhoneTab,
     pub phone_menu: bool,
+    /// Whether an arrangement has been chosen yet; the first frame uses the plain threshold.
+    arranged: bool,
 }
 impl Default for Desktop {
     fn default() -> Self {
@@ -137,6 +139,7 @@ impl Default for Desktop {
             phone: false,
             phone_tab: phone::PhoneTab::default(),
             phone_menu: false,
+            arranged: false,
         }
     }
 }
@@ -325,7 +328,9 @@ impl Desktop {
         for font in style.text_styles.values_mut() {
             font.size *= size / 14.;
         }
-        self.phone = ctx.content_rect().width() < phone::PHONE_WIDTH;
+        let current = self.arranged.then_some(self.phone);
+        self.phone = phone::phone_arrangement(current, ctx.content_rect().size());
+        self.arranged = true;
         if self.phone {
             // Thumb-sized targets: Apple and Google both recommend ~44–48 points.
             style.spacing.item_spacing = egui::vec2(10., 10.);

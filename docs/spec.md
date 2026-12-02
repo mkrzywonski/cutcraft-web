@@ -106,8 +106,8 @@ From the developer, 2026-11-13 (Zulip #159, approved #160):
 | Linux, Windows and Mac computers | Firefox, Chrome, Edge, Safari | Desktop |
 | iPhone | Safari | Compact |
 | Android phone | Chrome | Compact |
-| iPad (landscape) | Safari | Desktop, touch and Pencil |
-| iPad (portrait), small tablets | Safari, Chrome | Compact |
+| iPad, full screen (portrait or landscape) | Safari | Desktop, touch and Pencil |
+| iPad in a narrow Split View or Slide Over window | Safari | Compact |
 
 - **What the desktop layout needs:** WebGPU, falling back to WebGL2 where it's missing, as
   VectorCraft's web build does. WebGPU needs a secure context, which the server's HTTPS provides.
@@ -291,14 +291,20 @@ Each setting lives where it belongs:
 
 ### 9.1 Choosing the layout
 
-- **One address.** The page chooses when it opens:
-  - **Desktop:** at least 1024 CSS pixels wide, or at least 768 wide with a mouse or trackpad
-    (`pointer: fine`).
-  - **Compact:** everything else.
-- **Wide windows open the desktop layout.** A saved phone preference must not keep a wide
-  window on compact pages. There is no Phone item in the desktop View menu (developer decision,
-  Zulip #118). Turning the device or resizing across the threshold offers the other layout once;
-  it never switches by itself in the middle of work.
+- **One address. The window's size chooses the layout, not the device** (developer decision,
+  Zulip decisions #215, replacing the earlier 1024/768 rule):
+  - **Compact:** narrower than 600 CSS pixels or shorter than 480. These are Android/Material 3's
+    compact width and compact height. They cover phones held either way, and narrow Split View
+    windows on an iPad.
+  - **Desktop:** everything else, including every full-screen iPad.
+  - **Pointer type doesn't choose the layout.** An iPad with a Pencil or a trackpad, or a touch
+    laptop, reports it unreliably. It may enlarge touch targets within a layout.
+- **The layout follows the window live.** Turning the device or resizing the window switches it.
+  A window keeps its current layout until it is 20 CSS pixels past the threshold, so dragging an
+  edge near 600 doesn't flicker. Stop stays visible in both layouts, so a switch during a cut
+  never hides it.
+- **No layout preference is stored,** and there is no Phone item in the desktop View menu
+  (developer decision, Zulip #118).
 - **Switching loses nothing:** the work is in the session.
 
 ### 9.2 Desktop layout: follows CutCraft

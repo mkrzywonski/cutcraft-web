@@ -147,17 +147,12 @@ compact landscape chrome and no side panel during comparison. A short height nee
 not two miniature canvases under repeated title/status rows. All commands remain available through
 buttons/sheets even when their shortcut leaves the toolbar.
 
-**M5-08 — Layout selection:** retain developer decision #118: M4's desktop View menu is Side by
-side, Overlay, Cut Preview; “Phone layout” is not a desktop menu item. A wide viewport opens the
-desktop UI; a stored compact preference must not override width on a fresh wide load. Use the
-spec's normal desktop threshold (1024 CSS pixels, or 768 with a fine pointer) unless amended;
-phone landscape below that stays compact. Do not store a global “always compact” flag.
-
-For an already open page crossing a layout threshold, offer the other layout at an idle point;
-never replace the editor while typing, reviewing a cut, or handling an uncertain request. Keyboard
-appearance changes the visual viewport height, not the layout selection. Rotation within compact
-only reflows it. Test a 1024-wide tablet and a narrow desktop window explicitly. A phone is not
-inferred from user-agent text.
+**M5-08 — Layout selection:** superseded by developer decision #215 (spec §9.1). The window's
+size chooses the layout: compact below 600 CSS pixels wide or 480 tall, desktop otherwise, with no
+pointer test and no stored preference. It switches live on rotation or resize, with a 20-pixel
+margin against flicker. A phone in landscape (for example 844 × 390) is compact because of its
+height, and every full-screen iPad is desktop. Keyboard appearance changes the visual viewport
+height, not the layout. A phone is never inferred from user-agent text.
 
 ## 5. Canvas, touch and precision
 

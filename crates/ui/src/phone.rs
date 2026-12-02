@@ -7,8 +7,24 @@ use crate::Desktop;
 use egui::{Color32, RichText, Ui, vec2};
 use serde_json::json;
 
-/// Narrower than this (in points) uses the phone arrangement.
+/// A window narrower or shorter than this (in points, which are CSS pixels) uses the phone
+/// arrangement: Android/Material 3 compact width and compact height (developer, decisions #215).
 pub const PHONE_WIDTH: f32 = 600.;
+pub const PHONE_HEIGHT: f32 = 480.;
+/// A window already showing one arrangement keeps it until it is this far past the threshold, so
+/// dragging a window edge near 600 does not flicker between them.
+const HYSTERESIS: f32 = 20.;
+
+/// Which arrangement a window of `size` uses. `current` is the arrangement already shown, or
+/// `None` when the page first opens, where the plain threshold applies.
+pub fn phone_arrangement(current: Option<bool>, size: egui::Vec2) -> bool {
+    let margin = match current {
+        None => 0.,
+        Some(true) => -HYSTERESIS,
+        Some(false) => HYSTERESIS,
+    };
+    size.x < PHONE_WIDTH - margin || size.y < PHONE_HEIGHT - margin
+}
 const TAB_HEIGHT: f32 = 52.;
 const TOP_HEIGHT: f32 = 44.;
 
@@ -184,15 +200,13 @@ impl Desktop {
 mod tests {
     use super::*;
 
-    fn controls_at(width: f32) -> Vec<String> {
-        let mut desktop = Desktop::default();
-        desktop.remote.connected = true;
+    fn frame_at(desktop: &mut Desktop, width: f32, height: f32) -> Vec<String> {
         let ctx = egui::Context::default();
         let mut output = ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
-                    egui::vec2(width, 844.),
+                    egui::vec2(width, height),
                 )),
                 ..Default::default()
             },
@@ -200,6 +214,12 @@ mod tests {
         );
         output.textures_delta.clear();
         desktop.controls.keys().cloned().collect()
+    }
+
+    fn controls_at(width: f32) -> Vec<String> {
+        let mut desktop = Desktop::default();
+        desktop.remote.connected = true;
+        frame_at(&mut desktop, width, 844.)
     }
 
     #[test]
@@ -212,5 +232,59 @@ mod tests {
         );
         let desktop = controls_at(1280.);
         assert!(!desktop.iter().any(|c| c == "Phone menu"));
+    }
+
+    #[test]
+    fn the_window_size_chooses_the_arrangement_with_hysteresis() {
+        let first = |w, h| phone_arrangement(None, egui::vec2(w, h));
+        // Phones upright and sideways, iPads full screen and in Split View (CSS pixels).
+        assert!(first(390., 844.), "phone, portrait");
+        assert!(first(844., 390.), "phone, landscape: compact height");
+        assert!(!first(744., 1133.), "iPad mini, portrait");
+        assert!(!first(1180., 820.), "iPad, landscape");
+        assert!(first(590., 820.), "11-inch iPad, half of Split View");
+        assert!(!first(680., 1024.), "13-inch iPad, half of Split View");
+        assert!(
+            !first(600., 480.),
+            "exactly at the thresholds is the desktop"
+        );
+        // Near the threshold, the arrangement already shown stays until 20 points past it.
+        assert!(phone_arrangement(Some(true), egui::vec2(610., 800.)));
+        assert!(!phone_arrangement(Some(true), egui::vec2(620., 800.)));
+        assert!(!phone_arrangement(Some(false), egui::vec2(590., 800.)));
+        assert!(phone_arrangement(Some(false), egui::vec2(579., 800.)));
+        assert!(!phone_arrangement(Some(false), egui::vec2(1280., 470.)));
+        assert!(phone_arrangement(Some(false), egui::vec2(1280., 459.)));
+    }
+
+    #[test]
+    fn resizing_switches_live_and_the_first_frame_uses_the_plain_rule() {
+        let mut desktop = Desktop::default();
+        desktop.remote.connected = true;
+        assert!(
+            frame_at(&mut desktop, 590., 900.)
+                .iter()
+                .any(|c| c == "Phone menu")
+        );
+        assert!(
+            frame_at(&mut desktop, 610., 900.)
+                .iter()
+                .any(|c| c == "Phone menu")
+        );
+        assert!(
+            !frame_at(&mut desktop, 1024., 768.)
+                .iter()
+                .any(|c| c == "Phone menu")
+        );
+        assert!(
+            !frame_at(&mut desktop, 590., 900.)
+                .iter()
+                .any(|c| c == "Phone menu")
+        );
+        assert!(
+            frame_at(&mut desktop, 1024., 400.)
+                .iter()
+                .any(|c| c == "Phone menu")
+        );
     }
 }

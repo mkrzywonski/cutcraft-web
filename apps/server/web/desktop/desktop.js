@@ -277,7 +277,6 @@ async function dispatch({action,params:p}){
  if(action==='artwork'){const art=model.snapshot.design?.art;if(art?.id===p.art)requestPicture(art,p);return;}
  if(action==='cutter' && p.action==='stop'){const epoch=privateEpoch;model.stopping_cutter=p.id;model.message='Stop requested — waiting for the cutter';try{await api(`/api/v1/cutters/${encodeURIComponent(p.id)}/stop`,'POST',{});}catch(e){if(epoch===privateEpoch)model.message=`Stop is not confirmed: ${e.message}`;}finally{await refresh();if(epoch===privateEpoch && model.stopping_cutter===p.id)model.stopping_cutter='';}return;}
  if(action==='select-cutter'){if(model.selectedCutter!==p.cutter){model.last_execution_preview={};model.cut_preview={};model.cut_history={};model.history_error='';}model.selectedCutter=p.cutter;model.preferences.cutter=p.cutter;localStorage.setItem('cutcraft.desktop',JSON.stringify(model.preferences));return;}
- if(action==='layout'){localStorage.setItem('cutcraft.layout',p.layout);location.assign('/station');return;}
  if(action==='font-search'){filterFonts(p.query||'');return;}
  if(action==='font-upload'){
   const scope=fontScope(),fence={incarnation:model.snapshot.incarnation,revision:model.snapshot.revision};
