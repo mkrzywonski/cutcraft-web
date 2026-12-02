@@ -3710,7 +3710,10 @@ impl Controller {
             None if existing.is_some() => {
                 return Err(CommandError::new(
                     "refused",
-                    format!("{} already exists; edit it with rename_from.", mat.name),
+                    format!(
+                        "A mat named {} already exists. Choose a different name or edit the existing mat.",
+                        mat.name
+                    ),
                 ));
             }
             None => mats.push(mat.clone()),

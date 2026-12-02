@@ -225,7 +225,6 @@ impl Desktop {
                     let response = ui.selectable_value(&mut self.target, target.into(), target);
                     self.record(&format!("Move {target}"), &response);
                 }
-                ui.weak("↑ Top edge goes in first");
             });
         }
         if self.screen() == "mat" {
@@ -235,7 +234,13 @@ impl Desktop {
                     ui.label("Weeding box around the artwork");
                 }
                 ui.label("╌ Cutting area");
+                if self.remote.geometry.mat.is_some() {
+                    ui.weak("↑ Top edge goes in first     ● Start corner");
+                }
             });
+        }
+        if mat && self.screen() != "mat" && self.remote.geometry.mat.is_some() {
+            ui.weak("↑ Top edge goes in first     ● Start corner");
         }
         let available = ui.available_size().max(Vec2::splat(50.));
         let (rect, response) = ui.allocate_exact_size(available, egui::Sense::click_and_drag());
@@ -594,7 +599,7 @@ impl Desktop {
             }
             if mat {
                 if let Some(m) = &self.remote.geometry.mat {
-                    crate::mat::draw_orientation(&painter, m, |[x, y]| point(x, y));
+                    crate::mat::draw_orientation(&painter, m, false, |[x, y]| point(x, y));
                 }
                 let media = self.media_bounds();
                 let selected = match self.target.as_str() {

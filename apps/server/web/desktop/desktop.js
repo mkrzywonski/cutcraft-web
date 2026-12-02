@@ -222,8 +222,10 @@ function requestPicture(art,request){
  void pumpPicture();
 }
 async function pumpPicture(){
- if(pictureFlight || !pictureWanted || pictureWanted.key===model.picture_key || Date.now()<(pictureWanted.retryAt||0))return;
- const wanted=pictureWanted;pictureFlight=true;
+ if(model.pending || model.snapshot.busy_key || pictureFlight || !pictureWanted || pictureWanted.key===model.picture_key || Date.now()<(pictureWanted.retryAt||0))return;
+ const wanted=pictureWanted;
+ if(wanted.scope!==presentationScope() || wanted.art.id!==model.snapshot.design?.art?.id)return;
+ pictureFlight=true;
  try{
   const {art,request}=wanted;const [x0,y0,x1,y1]=request.region;
   const q=new URLSearchParams({art:art.id,x0,y0,x1,y1,zoom_step:request.zoom_step,width:request.width,height:request.height});
@@ -237,7 +239,7 @@ async function pumpPicture(){
 function savedBody(params){return {...params,key:key(),incarnation:model.snapshot.incarnation,revision:model.snapshot.revision};}
 async function open(body){try{await api('/api/v1/design/open','POST',savedBody(body));model.result={close_dialog:true};}catch(e){if(e.code==='unsaved-changes'&&confirm('The current design has unsaved changes. Open this file and keep the previous work as a draft?')){await api('/api/v1/design/open','POST',savedBody({...body,replace_unsaved:true}));}else throw e;}}
 async function upload(file){if(!file)return;await execute(async()=>{const r=await fetch(`/api/v1/design/upload?name=${encodeURIComponent(file.name)}`,{method:'POST',headers:{'x-cutcraft-protocol':String(PROTOCOL),'x-csrf-token':decodeURIComponent(csrf())},body:file});const result=await r.json();if(!r.ok)throw new Error(result.message);const uploaded=result.design;if(uploadMode.update){await api('/api/v1/design/update','POST',savedBody({design:uploaded.id}));}else await open({design:uploaded.id});});}
-async function execute(fn){if(model.pending)return;model.pending=true;model.message='';model.result={};try{await fn();model.result_id++;}catch(e){model.message=e.message;model.result={error_code:e.code||''};model.result_id++;}finally{try{await refresh();}finally{model.pending=false;}}}
+async function execute(fn){if(model.pending)return;model.pending=true;model.message='';model.result={};try{await fn();model.result_id++;}catch(e){model.message=e.message;model.result={error_code:e.code||''};model.result_id++;}finally{try{await refresh();}finally{model.pending=false;void pumpPicture();}}}
 function viewParams(screen){
  const cutter=model.selectedCutter,job=model.cut_preview?.copy?.id;
  return {screen,...(cutter?{cutter}:{}),...(job?{job_id:job}:{})};
@@ -267,7 +269,7 @@ async function dispatch({action,params:p}){
   model.cancelling=true;
   try{
    const result=await api('/api/v1/design/command','POST',{...request('design.cancel',{key:p.key}),incarnation:p.incarnation},AbortSignal.timeout(5000));
-   if(epoch===privateEpoch && owner===model.me.principal)model.message=result.value?.cancel_requested?'Cancellation requested — waiting for preparation to finish.':'That preparation has already finished.';
+   if(epoch===privateEpoch && owner===model.me.principal)model.message=result.value?.cancel_requested?'Cancellation requested — waiting for preparation to finish.':'There is no active preparation to cancel.';
   }catch(e){if(epoch===privateEpoch && owner===model.me.principal)model.message=`Cancellation is not confirmed: ${e.message}`;}
   finally{if(epoch===privateEpoch){model.cancelling=false;await refresh();}}
   return;
@@ -278,14 +280,23 @@ async function dispatch({action,params:p}){
  if(action==='layout'){localStorage.setItem('cutcraft.layout',p.layout);location.assign('/station');return;}
  if(action==='font-search'){filterFonts(p.query||'');return;}
  if(action==='font-upload'){
-  const scope=fontScope(),input=document.createElement('input');input.type='file';input.accept='.ttf,.otf,.ttc';input.id='font-file';input.hidden=true;document.querySelector('#font-file')?.remove();document.body.append(input);
+  const scope=fontScope(),fence={incarnation:model.snapshot.incarnation,revision:model.snapshot.revision};
+  const missing=new Set((model.snapshot.ui?.report?.pending||[]).flatMap(issue=>(issue.choices||[])
+   .filter(choice=>choice.decision==='font_substitute').map(choice=>choice.family.toLowerCase())));
+  const input=document.createElement('input');input.type='file';input.accept='.ttf,.otf,.ttc';input.id='font-file';input.hidden=true;document.querySelector('#font-file')?.remove();document.body.append(input);
   input.onchange=async()=>{const file=input.files?.[0];input.remove();if(!file || scope!==fontScope())return;
    await execute(async()=>{
     if(file.size>16*1024*1024)throw new Error('The font exceeds 16 MiB.');
     const q=new URLSearchParams({name:file.name});if(p.replace)q.set('replace',p.replace);
     const response=await fetch('/api/v1/fonts/upload?'+q,{method:'POST',headers:{'x-csrf-token':decodeURIComponent(csrf())},body:file});
     const result=await response.json();if(!response.ok)throw new Error(result.message);
-    if(scope===fontScope()){await refreshFonts();model.message='Font installed for everyone. Use Run again to recheck an open design.';}
+    if(scope!==fontScope())return;
+    model.message='Font installed for everyone.';
+    if(result.font.faces.some(face=>missing.has(face.family.toLowerCase()))){
+     try{await command('prepare.run',{},fence);}
+     catch(e){if(scope===fontScope())model.message='Font installed. The design could not be rechecked: '+e.message;}
+    }
+    if(scope===fontScope())await refreshFonts();
    });
   };input.click();return;
  }

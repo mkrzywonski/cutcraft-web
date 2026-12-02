@@ -234,7 +234,17 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                     .find(|v| Some(text(&v["name"]).to_string()) == d.selected)
             {
                 let mut value = value.clone();
-                value["name"] = json!(format!("{} copy", text(&value["name"])));
+                let base = format!("{} copy", text(&value["name"]));
+                let mut name = base.clone();
+                let mut suffix = 2;
+                while entries
+                    .iter()
+                    .any(|entry| text(&entry["name"]).eq_ignore_ascii_case(&name))
+                {
+                    name = format!("{base} {suffix}");
+                    suffix += 1;
+                }
+                value["name"] = json!(name);
                 self.edit_dialog(material, value, None);
             }
             if self.button(ui, "Delete", d.selected.is_some() && !self.remote.pending) {
@@ -335,12 +345,18 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
             ..Default::default()
         });
     }
+    fn editor_control(&mut self, label: &str, response: &egui::Response) {
+        self.record(label, response);
+        if response.gained_focus() {
+            response.scroll_to_me(None);
+        }
+    }
     fn editor(&mut self, ui: &mut Ui, d: &mut Dialog) {
         let material = d.kind == "material-edit";
         let label = ui.label("Name");
         let mut name = text(&d.value["name"]).to_owned();
         let response = ui.text_edit_singleline(&mut name).labelled_by(label.id);
-        self.record("Preset name", &response);
+        self.editor_control("Preset name", &response);
         if response.changed() {
             d.value["name"] = json!(name);
         }
@@ -353,10 +369,9 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                 ("speed", "Speed", 10),
             ] {
                 let mut value = d.value[key].as_i64().unwrap_or(1);
-                if ui
-                    .add(egui::Slider::new(&mut value, 1..=max).text(label))
-                    .changed()
-                {
+                let response = ui.add(egui::Slider::new(&mut value, 1..=max).text(label));
+                self.editor_control(label, &response);
+                if response.changed() {
                     d.value[key] = json!(value);
                 }
             }
@@ -364,7 +379,9 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                 ui.label("Cut");
                 let mut passes = d.value["passes"].as_i64().unwrap_or(1);
                 for (n, label) in [(1, "Once"), (2, "Twice"), (3, "Three times")] {
-                    if ui.radio_value(&mut passes, n, label).changed() {
+                    let response = ui.radio_value(&mut passes, n, label);
+                    self.editor_control(label, &response);
+                    if response.changed() {
                         d.value["passes"] = json!(passes);
                     }
                 }
@@ -374,34 +391,38 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                 ("roll", "Can be cut from a roll"),
             ] {
                 let mut v = d.value[key] == true;
-                if ui.checkbox(&mut v, label).changed() {
+                let response = ui.checkbox(&mut v, label);
+                self.editor_control(label, &response);
+                if response.changed() {
                     d.value[key] = json!(v);
                 }
             }
             let caption = ui.label("Loading notes");
             let mut notes = text(&d.value["notes"]).to_owned();
-            if ui
+            let response = ui
                 .add(
                     egui::TextEdit::multiline(&mut notes)
                         .desired_rows(2)
                         .hint_text("For example, load shiny carrier side down"),
                 )
-                .labelled_by(caption.id)
-                .changed()
-            {
+                .labelled_by(caption.id);
+            self.editor_control("Loading notes", &response);
+            if response.changed() {
                 d.value["notes"] = json!(notes);
             }
-            egui::CollapsingHeader::new("Advanced").show(ui, |ui| {
+            let advanced = egui::CollapsingHeader::new("Advanced").show(ui, |ui| {
                 let mut method = text(&d.value["offset_method"]).to_owned();
-                egui::ComboBox::from_label("Blade compensation")
+                let response = egui::ComboBox::from_label("Blade compensation")
                     .selected_text(&method)
                     .show_ui(ui, |ui| {
                         for m in ["off", "software", "machine"] {
                             ui.selectable_value(&mut method, m.into(), m);
                         }
-                    });
+                    })
+                    .response;
+                self.editor_control("Blade compensation", &response);
                 d.value["offset_method"] = json!(method);
-                numeric_field(
+                let response = numeric_field(
                     ui,
                     "Blade offset (mm)",
                     &mut d.value["offset_mm"],
@@ -409,7 +430,8 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                     1.,
                     false,
                 );
-                numeric_field(
+                self.editor_control("Blade offset (mm)", &response);
+                let response = numeric_field(
                     ui,
                     "Overcut (mm)",
                     &mut d.value["overcut_mm"],
@@ -417,7 +439,9 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                     2.,
                     false,
                 );
+                self.editor_control("Overcut (mm)", &response);
             });
+            self.editor_control("Advanced", &advanced.header_response);
         } else {
             crate::mat::editor_diagram(ui, &d.value);
             let outer = [
@@ -433,11 +457,17 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
             ];
             let previous_corner = json!([sticky[0], sticky[1]]);
             for (i, label) in ["Mat width", "Mat height"].into_iter().enumerate() {
-                draft_length(ui, label, &mut d.value["outer_mm"][i], 0., 2000., inches);
+                self.editor_control(
+                    label,
+                    &draft_length(ui, label, &mut d.value["outer_mm"][i], 0., 2000., inches),
+                );
             }
             ui.strong("Margins outside the sticky grid");
             for (margin, label) in margins.iter_mut().zip(["Left", "Top", "Right", "Bottom"]) {
-                draft_length(ui, label, margin, 0., 2000., inches);
+                self.editor_control(
+                    &format!("{label} margin"),
+                    &draft_length(ui, label, margin, 0., 2000., inches),
+                );
             }
             let corner = json!([margins[0], margins[1]]);
             for origin in ["grid_origin_mm", "cut_origin_mm"] {
@@ -454,22 +484,24 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
             ui.strong("Rulers");
             for (i, edge) in ["Top", "Right", "Bottom", "Left"].into_iter().enumerate() {
                 let mut unit = text(&d.value["rulers"][i]).to_owned();
-                egui::ComboBox::from_label(format!("{edge} ruler"))
+                let response = egui::ComboBox::from_label(format!("{edge} ruler"))
                     .selected_text(&unit)
                     .show_ui(ui, |ui| {
                         for u in ["inches", "centimetres", "none"] {
                             ui.selectable_value(&mut unit, u.into(), u);
                         }
-                    });
+                    })
+                    .response;
+                self.editor_control(&format!("{edge} ruler"), &response);
                 d.value["rulers"][i] = json!(unit);
             }
-            ui.collapsing("Ruler and cutter origins", |ui| {
+            let origins = ui.collapsing("Ruler and cutter origins", |ui| {
                 for (key, label) in [
                     ("grid_origin_mm", "Ruler zero"),
                     ("cut_origin_mm", "Cutter start"),
                 ] {
                     for (axis, edge) in ["left", "top"].into_iter().enumerate() {
-                        draft_length(
+                        let response = draft_length(
                             ui,
                             &format!("{label} from {edge}"),
                             &mut d.value[key][axis],
@@ -477,11 +509,13 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                             2000.,
                             inches,
                         );
+                        self.editor_control(&format!("{label} from {edge}"), &response);
                     }
                 }
             });
+            self.editor_control("Ruler and cutter origins", &origins.header_response);
             let mut class = text(&d.value["class"]).to_owned();
-            egui::ComboBox::from_label("Loads as")
+            let response = egui::ComboBox::from_label("Loads as")
                 .selected_text(if class == "mat12x24" {
                     "12 × 24 in"
                 } else {
@@ -491,18 +525,19 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                     for (id, label) in [("mat12x12", "12 × 12 in"), ("mat12x24", "12 × 24 in")] {
                         ui.selectable_value(&mut class, id.into(), label);
                     }
-                });
+                })
+                .response;
+            self.editor_control("Loads as", &response);
             d.value["class"] = json!(class);
             let mut approximate = d.value["approximate"] == true;
-            if ui
-                .checkbox(&mut approximate, "Approximate measurements")
-                .changed()
-            {
+            let response = ui.checkbox(&mut approximate, "Approximate measurements");
+            self.editor_control("Approximate measurements", &response);
+            if response.changed() {
                 d.value["approximate"] = json!(approximate);
             }
         }
         let default = ui.checkbox(&mut d.default_preset, "Default for new designs");
-        self.record("Default for new designs", &default);
+        self.editor_control("Default for new designs", &default);
     }
 
     fn editor_actions(&mut self, ui: &mut Ui, d: &Dialog) {
@@ -553,22 +588,30 @@ fn string_field(ui: &mut Ui, label: &str, v: &mut Value) {
         *v = json!(s);
     }
 }
-fn numeric_field(ui: &mut Ui, label: &str, v: &mut Value, min: f64, max: f64, integer: bool) {
+fn numeric_field(
+    ui: &mut Ui,
+    label: &str,
+    v: &mut Value,
+    min: f64,
+    max: f64,
+    integer: bool,
+) -> egui::Response {
     ui.horizontal(|ui| {
         let caption = ui.label(label);
         let mut n = number(v);
-        if ui
+        let response = ui
             .add(
                 egui::DragValue::new(&mut n)
                     .range(min..=max)
                     .speed(if integer { 1. } else { 0.1 }),
             )
-            .labelled_by(caption.id)
-            .changed()
-        {
+            .labelled_by(caption.id);
+        if response.changed() {
             *v = if integer { json!(n as u64) } else { json!(n) };
         }
-    });
+        response
+    })
+    .inner
 }
 fn help(ui: &mut Ui, source: &str) {
     for line in source.lines() {
@@ -596,12 +639,19 @@ fn help(ui: &mut Ui, source: &str) {
     }
 }
 
-fn draft_length(ui: &mut Ui, label: &str, value: &mut Value, min: f64, max: f64, inches: bool) {
+fn draft_length(
+    ui: &mut Ui,
+    label: &str,
+    value: &mut Value,
+    min: f64,
+    max: f64,
+    inches: bool,
+) -> egui::Response {
     let factor = if inches { 25.4 } else { 1. };
     let mut n = number(value) / factor;
     ui.horizontal(|ui| {
         let caption = ui.label(label);
-        if ui
+        let response = ui
             .add(
                 egui::DragValue::new(&mut n)
                     .range(min / factor..=max / factor)
@@ -611,12 +661,13 @@ fn draft_length(ui: &mut Ui, label: &str, value: &mut Value, min: f64, max: f64,
                         crate::panels::parse_length(s, inches).map(|mm| mm / factor)
                     }),
             )
-            .labelled_by(caption.id)
-            .changed()
-        {
+            .labelled_by(caption.id);
+        if response.changed() {
             *value = json!(n * factor);
         }
-    });
+        response
+    })
+    .inner
 }
 
 #[cfg(test)]

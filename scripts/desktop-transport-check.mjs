@@ -560,6 +560,14 @@ assert.equal(Number(fallback.get('width')),1000);
 assert.equal(Number(fallback.get('height')),1600,'Tall fallback scales both sides, preserving its whole region');
 console.log('PASS: tall artwork keeps its aspect and a canvas viewport survives source refresh');
 
+const beforeOpen=artRequests.length;
+vm.runInContext(`model.pending=true;
+ requestPicture(model.snapshot.design.art,{art:'portrait-art',region:[0,0,70,112],zoom_step:1,width:200,height:320});
+ model.snapshot.design.art={...model.snapshot.design.art,id:'new-art'};model.pending=false;`,context);
+await vm.runInContext('pumpPicture()',context);
+assert.equal(artRequests.length,beforeOpen,'Opening a new source must retire the queued viewport before any request is sent');
+vm.runInContext("model.snapshot.design.art.id='portrait-art'",context);
+
 let previewClock=10000,failedPictures=0;
 context.Date=class extends Date {static now(){return previewClock;}};
 context.fetch=async()=>{failedPictures++;return {ok:false,status:409};};

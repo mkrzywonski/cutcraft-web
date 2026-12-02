@@ -4,6 +4,10 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.25.16 — 2026-12-02
+
+- Keyboard focus follows fields through the mat and material editors. Duplicate presets receive available names. Cut screens show the cutter name, a separate orientation legend and clearer stop and cancellation messages. Installing a missing font rechecks the requesting design automatically. Artwork requests wait for pending edits.
+
 ## 0.25.15 — 2026-12-02
 
 - Cancel the planning step before a cut copy is published. The cut preview draws the planner’s actual cutting area. The material and mat editors keep Save and Cancel visible while their fields scroll.

@@ -1,6 +1,6 @@
 # Independent M4 implementation
 
-This branch is **in progress**, not an M4 completion or merge approval. It starts at M3
+This branch is the M4 desktop candidate. It starts at M3
 `b9ea099` and carries the revised design/parity documents from `ffc8821`.
 The reference remains CutCraft 1.0.5 (`39654a9465ecdef7478703ee586276304dbc29c6`).
 
@@ -44,7 +44,9 @@ paired reference screenshot review.
 
 ## Remaining completion gates
 
-The developer confirmed the M4 scope in Zulip #200 and #202. F16 and the comparison-view scale are corrected in 062aee3. The 0.25.15 candidate covers cancellable cut planning, the cutting-area outline and keyboard editing. Independent review of the final commit is pending.
+The developer confirmed the M4 scope in Zulip #200 and #202. F16 and the comparison-view scale are corrected in 062aee3. The 0.25.15 candidate covers cancellable cut planning, the cutting-area outline and keyboard editing. Claude verified that candidate and found one keyboard issue in the mat editor (#207).
+
+Version 0.25.16 addresses the review list (#208). Tab scrolls the preset editor, duplicate names advance, cutter and orientation labels are readable, and installing a missing font rechecks the requesting design. The browser tests cover navigation below the fold, successive duplicates, font upload and picture requests across design changes. Independent confirmation of these fixes is the remaining M4 gate.
 
 Claude independently verified font recovery, editor saves, Pause/Stop feedback and multi-viewer Pi performance at c54db74 (#198). At the same commit the paired review covered 66 fixture/view comparisons, 26 interface states, and Show me on all 16 applicable fixtures (#199). At 0.25.13, all 22 authored fixtures also passed save, library reopen and protocol geometry comparison. The practice browser exercised the frozen stopped execution; reload recovers its journal outcome.
 

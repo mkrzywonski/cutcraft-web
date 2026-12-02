@@ -125,6 +125,7 @@ pub(crate) fn draw_mat(
 pub(crate) fn draw_orientation(
     painter: &egui::Painter,
     mat: &cutcraft_web_protocol::MatGeometry,
+    labels: bool,
     at: impl Fn([f64; 2]) -> egui::Pos2,
 ) {
     let ink = egui::Color32::from_rgb(20, 90, 120);
@@ -134,31 +135,35 @@ pub(crate) fn draw_orientation(
         egui::vec2(0., -19.),
         egui::Stroke::new(2., ink),
     );
-    painter.text(
-        top + egui::vec2(0., 26.),
-        egui::Align2::CENTER_TOP,
-        "Load this edge first",
-        egui::FontId::proportional(11.),
-        ink,
-    );
+    if labels {
+        painter.text(
+            top + egui::vec2(0., 26.),
+            egui::Align2::CENTER_TOP,
+            "Load this edge first",
+            egui::FontId::proportional(11.),
+            ink,
+        );
+    }
     let start = at(mat.origin_mm);
     painter.circle_filled(start, 4., ink);
     painter.circle_stroke(start, 4., egui::Stroke::new(1.5, egui::Color32::WHITE));
-    painter.text(
-        start
-            + egui::vec2(
-                7.,
-                if (start.y - top.y - 26.).abs() < 20. {
-                    46.
-                } else {
-                    7.
-                },
-            ),
-        egui::Align2::LEFT_TOP,
-        "Start corner",
-        egui::FontId::proportional(11.),
-        ink,
-    );
+    if labels {
+        painter.text(
+            start
+                + egui::vec2(
+                    7.,
+                    if (start.y - top.y - 26.).abs() < 20. {
+                        46.
+                    } else {
+                        7.
+                    },
+                ),
+            egui::Align2::LEFT_TOP,
+            "Start corner",
+            egui::FontId::proportional(11.),
+            ink,
+        );
+    }
 }
 
 /// A transient editor diagram. Invalid in-progress numbers never drive ruler loops.
@@ -204,7 +209,7 @@ pub(crate) fn editor_diagram(ui: &mut egui::Ui, value: &serde_json::Value) {
     let mut diagram = mat.clone();
     diagram.approximate = false;
     draw_mat(&painter, &diagram, scale, at);
-    draw_orientation(&painter, &diagram, at);
+    draw_orientation(&painter, &diagram, true, at);
     ui.weak("Blue is the outer mat; the pale area is the sticky grid. Rulers start at the ruler origin. The dot marks the cutter’s start corner.");
 }
 
@@ -237,7 +242,7 @@ mod tests {
         };
         let ctx = egui::Context::default();
         let mut output = ctx.run_ui(Default::default(), |ui| {
-            draw_orientation(ui.painter(), &mat, |[x, y]| {
+            draw_orientation(ui.painter(), &mat, true, |[x, y]| {
                 egui::pos2(x as f32 * 2., y as f32 * 2.)
             })
         });

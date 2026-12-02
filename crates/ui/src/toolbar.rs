@@ -589,7 +589,8 @@ impl Desktop {
             let cutters=list(&self.remote.state["cutters"]);
             if self.cutter.is_empty(){self.cutter=text(&self.remote.preferences["cutter"]).into();if self.cutter.is_empty()&& let Some(c)=cutters.first(){self.cutter=text(&c["id"]).into();}}
             let before=self.cutter.clone();
-            ui.add_enabled_ui(!self.cut_busy(),|ui|{egui::ComboBox::from_label("Cutter").selected_text(&self.cutter).show_ui(ui,|ui|{for c in &cutters{let id=text(&c["id"]);ui.selectable_value(&mut self.cutter,id.into(),text(&c["view"]["name"]));}});});
+            let name=cutters.iter().find(|c| c["id"]==self.cutter).and_then(|c| c["view"]["name"].as_str()).unwrap_or(&self.cutter).to_owned();
+            ui.add_enabled_ui(!self.cut_busy(),|ui|{egui::ComboBox::from_label("Cutter").selected_text(name).show_ui(ui,|ui|{for c in &cutters{let id=text(&c["id"]);ui.selectable_value(&mut self.cutter,id.into(),text(&c["view"]["name"]));}});});
             if self.cutter!=before{self.send("select-cutter",json!({"cutter":self.cutter}));}
             let cutter=cutters.iter().find(|c|c["id"]==self.cutter).cloned().unwrap_or_default();let v=cutter["view"].clone();
             ui.separator();
@@ -603,7 +604,7 @@ impl Desktop {
                         ui.label(text(&last["when"]));
                         if last["status"]=="Interrupted" {ui.label("What was cut is uncertain. Inspect the material and load fresh material before trying again.");}
                         if last["status"]=="Stopped" {ui.label("The cut was stopped. Inspect the material; it was not completed.");}
-                        if !text(&last["reason"]).is_empty() {ui.label(text(&last["reason"]));}
+                        if last["status"]!="Stopped" && !text(&last["reason"]).is_empty() {ui.label(text(&last["reason"]));}
                 }
                 if self.button(ui,"Cut history…",true){self.open_dialog("cut-history","Your cut history");}
             }
@@ -815,7 +816,7 @@ mod interaction_tests {
                 })
                 .collect();
             assert_eq!(
-                labels.contains(&"Start corner"),
+                labels.iter().any(|label| label.contains("● Start corner")),
                 !busy,
                 "only an unprepared idle cut can show the draft mat"
             );

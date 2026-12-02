@@ -614,7 +614,7 @@ pub fn panel_header_rect(ui: &Ui, group: &str) -> Option<Rect> {
     ui.data(|data| data.get_temp(egui::Id::new(("panel-header", group))))
 }
 
-/// A plain name for a colour, the nearest of a short list: what she calls it, not a match.
+/// The nearest common colour name for a hex value.
 pub fn colour_name(hex: &str) -> &'static str {
     const NAMES: &[(&str, [i32; 3])] = &[
         ("Black", [0, 0, 0]),
