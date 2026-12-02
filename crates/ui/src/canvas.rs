@@ -213,6 +213,12 @@ impl Desktop {
         }
         let mat = matches!(self.screen(), "mat" | "cut" | "test-cut");
         if self.screen() == "mat" {
+            let sheet = self.canvas_sheet();
+            ui.strong(format!(
+                "{} · {}",
+                crate::text(&sheet["material"]["name"]),
+                crate::text(&sheet["mat_profile"]["name"])
+            ));
             ui.horizontal_wrapped(|ui| {
                 ui.label("Move:");
                 for target in ["design", "media", "test spot"] {
@@ -342,7 +348,7 @@ impl Desktop {
             }
             let page = Rect::from_min_max(point(bounds[0], bounds[1]), point(bounds[2], bounds[3]));
             painter.rect_filled(page, 2, Color32::WHITE);
-            if !mat {
+            if !mat && pane == 0 {
                 let clipped = page.intersect(painter.clip_rect());
                 let checker = ui.painter_at(clipped);
                 for y in 0..(clipped.height() / 12.).ceil() as i32 {
@@ -1283,7 +1289,7 @@ mod tests {
                 {
                     checks += 1;
                     assert!(
-                        shape.clip_rect.right() <= divider || shape.clip_rect.left() >= divider,
+                        shape.clip_rect.right() <= divider,
                         "checkerboard crossed the pane divider: {:?}",
                         shape.clip_rect
                     );

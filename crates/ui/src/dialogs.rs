@@ -12,8 +12,8 @@ impl Desktop {
         let modal=egui::Modal::new(id)
             .frame(egui::Frame::window(&ctx.style_of(ctx.theme())).inner_margin(20)).show(ctx,|ui|{
                 ui.set_width(620_f32.min(ctx.content_rect().width()-60.));
-                if matches!(d.kind.as_str(), "materials"|"mats"|"material-edit"|"mat-edit"|"fonts") { ui.set_height((ctx.content_rect().height()-100.).clamp(200.,760.)); }
-                ui.horizontal(|ui| {ui.heading(&d.title);if self.button(ui,"Close dialog",true){open=false;}});
+                if matches!(d.kind.as_str(), "materials"|"mats"|"material-edit"|"mat-edit"|"fonts"|"library"|"uploads") { ui.set_height((ctx.content_rect().height()-100.).clamp(200.,760.)); }
+                ui.horizontal(|ui| {ui.heading(&d.title);ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{let close=ui.add(egui::Button::new("×")).on_hover_text("Close dialog");self.record("Close dialog",&close);if close.clicked(){open=false;}});});
                 if self.cut_busy(){
                     ui.horizontal(|ui|{ui.strong("Cutter active");if self.button(ui,"Stop now",true){self.send("cutter",json!({"id":self.cutter,"action":"stop"}));}});
                 }
@@ -160,7 +160,7 @@ if self.button(ui,"Cancel",true){done=true;}});},
                                 }
                             }
                             let items=if d.kind=="uploads"{list(&self.remote.uploads["designs"])}else{list(&self.remote.library["jobs"])};
-                            ui.add(egui::TextEdit::singleline(&mut d.search).hint_text("Search"));
+                            let search=ui.add(egui::TextEdit::singleline(&mut d.search).hint_text("Search"));self.record("Search library",&search);
                             for item in items {let name=text(&item["name"]);if !name.to_lowercase().contains(&d.search.to_lowercase()){continue;}
                                 if self.button(ui,name,!self.remote.pending){let body=if d.kind=="uploads"{json!({"design":item["id"]})}else{json!({"project":{"job":item["id"]}})};self.send("open",body);}
                             }
@@ -263,6 +263,7 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
             egui::Frame::group(ui.style())
                 .inner_margin(12)
                 .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
                     let r = ui.selectable_label(
                         d.selected.as_deref() == Some(name),
                         egui::RichText::new(name).strong(),
@@ -287,10 +288,15 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                         let inches = self.remote.snapshot.ui.units == "inches";
                         let factor = if inches { 25.4 } else { 1. };
                         ui.weak(format!(
-                            "{:.2} × {:.2} {}",
+                            "W {:.2} × H {:.2} {}{}",
                             number(&value["outer_mm"][0]) / factor,
                             number(&value["outer_mm"][1]) / factor,
-                            if inches { "in" } else { "mm" }
+                            if inches { "in" } else { "mm" },
+                            if value["approximate"] == true {
+                                " · Approximate"
+                            } else {
+                                ""
+                            }
                         ));
                     }
                 });

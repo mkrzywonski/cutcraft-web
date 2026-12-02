@@ -161,6 +161,16 @@ for (const fixture of manifest.fixtures) {
     const hadPicture = await artwork('open', finding);
     await shot(`${stem}-1-opened.png`);
 
+    if ((await controls())['Show me']) {
+      const revision = (await state()).snapshot.revision;
+      await click('Show me');
+      await until(async () => !!(await controls())['Stop showing'], 'Show me selects affected artwork');
+      await shot(stem + '-highlight.png');
+      await click('Stop showing');
+      if ((await state()).snapshot.revision !== revision) finding('show me', 'Inspecting artwork changed the project');
+      result.highlighted = true;
+    }
+
     // 2. Answer each question through its visible button, until none remain.
     let answers = 0;
     for (let round = 0; round < 6; round++) {
@@ -214,6 +224,26 @@ for (const fixture of manifest.fixtures) {
       await until(async () => { const d = (await state()).snapshot.design; return d?.saved && !d.unsaved; }, 'Saved');
       await settled();
       result.saved = true;
+      const saved = await state();
+      const savedJob = saved.snapshot.design.saved.job;
+      const expectedGeometry = [saved.geometry.lines, saved.geometry.sheet];
+      await click('Menu File');
+      await click('Open from library…');
+      await until(async () => (await state()).library.jobs?.some(j => j.id === savedJob), 'Saved library entry');
+      await settled();
+      const entry = (await state()).library.jobs.find(j => j.id === savedJob);
+      const beforeOpen = (await state()).result_id;
+      await click('Search library');
+      await cdp('Input.insertText', {text:entry.name});
+      await sleep(250);
+      await click(entry.name);
+      await until(async () => {const s=await state();return s.result_id > beforeOpen && !s.pending && s.result.close_dialog && s.snapshot.design?.saved?.job===savedJob;}, 'Reopened saved project');
+      await settled();
+      const reopened = await state();
+      if (!same(summary(reopened.snapshot.ui.report), result.after)) finding('reopen', 'Preparation report changed on library reopen');
+      const protocolGeometry = await page('fetch("/api/v1/design/geometry",{headers:{"x-cutcraft-protocol":String(JSON.parse(CutCraft.state()).snapshot.protocol)}}).then(r=>r.json())');
+      if (!same(expectedGeometry, [protocolGeometry.lines, protocolGeometry.sheet])) finding('reopen', 'Saved geometry differs from the reopened protocol geometry');
+      result.reopened = true;
     } catch (e) {
       finding('save', `${e.message}`);
       // Leave no dialog open for the next fixture.

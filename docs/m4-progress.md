@@ -44,22 +44,14 @@ paired reference screenshot review.
 
 ## Remaining completion gates
 
-These are required work, not exclusions or waived acceptance:
+The developer confirmed the M4 scope in Zulip #200 and #202. Remaining are the F16 initial PDF preview and visual differences in #199, preparation-cancel and keyboard acceptance, and independent review of the final commit.
 
-- Review closure for the font-recovery improvements following #179 (0.25.2; evidence below).
-- Review #176–177 parity findings: mat/material editor presentation, stopped/finished cut screens,
-  shared Exit semantics, download naming and history sanitisation; closure of #179 font recovery.
-- Performance/feedback review #183 and #186: canvas handoff, artwork scheduling and immediate
-  cut feedback. Uniform magenta cut lines per #187–188 are now implemented. Preparation/planning cancellation UX
-  and remaining keyboard/touch acceptance also remain.
-- Full authored-fixture acceptance matrix and Show me cases, paired reference screenshots,
-  clean-checkout packaging and independent review of exact commits. The targeted browser tests
-  below cover many paths but do not replace this catalogue.
-- Pi performance was measured independently at 0.25.1 (#183); the new performance changes need
-  fresh measurements. Safari, hardware and release acceptance remain separate from simulator/build
-  evidence and must not be claimed from these checks.
+Claude independently verified font recovery, editor saves, Pause/Stop feedback and multi-viewer Pi performance at c54db74 (#198). At the same commit the paired review covered 66 fixture/view comparisons, 26 interface states, and Show me on all 16 applicable fixtures (#199). At 0.25.13, all 22 authored fixtures also passed save, library reopen and protocol geometry comparison. The practice browser exercised the frozen stopped execution; reload recovers its journal outcome.
 
-Do not start M5 or merge this branch as a completed M4 while these requirements remain.
+### After M4
+
+Touch and Apple Pencil acceptance, including the iPad desktop layout, belong to M5. Safari/iOS and real-device cutting are post-M4 acceptance. The idle network traffic measured on the Pi is recorded separately in #198.
+
 No real cutter has been moved for this implementation.
 
 ## Foundation checkpoint evidence (2026-10-29)

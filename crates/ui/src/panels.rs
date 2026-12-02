@@ -166,7 +166,7 @@ impl Desktop {
             }
         }
     }
-    fn group_body(&mut self, ui: &mut Ui, group: &str) {
+    pub(crate) fn group_body(&mut self, ui: &mut Ui, group: &str) {
         let data = self.remote.snapshot.ui.clone();
         let sheet = data.sheet.clone();
         match group {

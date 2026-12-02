@@ -149,7 +149,7 @@ function queueCutHistory(){
   if(privateEpoch===epoch && model.me.principal===owner && model.selectedCutter===cutter){model.cut_history={};model.history_error='Cut outcomes are unavailable. Retrying…';}
  }).finally(()=>{historyFlight=null;});
 }
-function clearPrivate(){model.cutter_request='';model.stopping_cutter='';model.cancelling=false;document.querySelector("#font-file")?.remove();
+function clearPrivate(){model.last_execution_preview={};model.cutter_request='';model.stopping_cutter='';model.cancelling=false;document.querySelector("#font-file")?.remove();
  privateEpoch++;snapshotFloor=null;fontCatalog=null;fontQuery='';
  model.snapshot={protocol:PROTOCOL,incarnation:'',revision:0,materials:[]};model.geometry={id:''};model.cut_preview={};model.cut_history={};model.history_error='';model.state={};model.library={};model.uploads={};model.fonts={};model.result={};
  model.start_recovery=null;clearPicture();document.title='CutCraft';live?.close();live=null;
@@ -178,6 +178,7 @@ async function refreshOnce(){
   if(snapshot.revision<floor){refreshAgain=true;return;}
   if(snapshot.protocol!==PROTOCOL)throw new Error('The server was updated. Reload this page.');
   const old=model.snapshot;
+  if(old.ui?.screen!==snapshot.ui.screen || old.design?.opened_source_sha256!==snapshot.design?.opened_source_sha256)model.last_execution_preview={};
   if(old.incarnation && old.incarnation!==snapshot.incarnation)clearPrivate();
   // Clear the old source before publishing the new snapshot. Once the canvas sees
   // that snapshot it may already have requested its correctly sized viewport.
@@ -202,6 +203,9 @@ async function refreshOnce(){
     const preview=await api(`/api/v1/cutters/${encodeURIComponent(cutter.id)}/preview?kind=${snapshot.ui.screen==='test-cut'?'test':'main'}`);
     if(model.selectedCutter===cutter.id && model.snapshot.incarnation===snapshot.incarnation && model.snapshot.ui.screen===snapshot.ui.screen && (!model.cut_preview?.copy || model.cut_preview.copy.id===previewJob.job_id))model.cut_preview={...preview,copy:preview.copy || model.cut_preview?.copy};
     } catch(e) {if(model.selectedCutter===cutter.id && model.snapshot.incarnation===snapshot.incarnation && (!model.cut_preview?.copy || model.cut_preview.copy.id===previewJob.job_id)){model.cut_preview={copy:model.cut_preview?.copy};if(e.status!==404)model.message=e.message;}}
+  }
+  if(previewJob && cutter?.view?.execution && model.cut_preview?.geometry && model.cut_preview.execution===cutter.view.execution && model.cut_preview.copy?.id===previewJob.job_id && model.last_execution_preview?.execution!==cutter.view.execution){
+    model.last_execution_preview={...model.cut_preview,cutter:cutter.id};
   }
   if(!snapshot.design){model.geometry={id:""};clearPicture();}
   const art=snapshot.design?.art;
@@ -270,7 +274,7 @@ async function dispatch({action,params:p}){
  }
  if(action==='artwork'){const art=model.snapshot.design?.art;if(art?.id===p.art)requestPicture(art,p);return;}
  if(action==='cutter' && p.action==='stop'){const epoch=privateEpoch;model.stopping_cutter=p.id;model.message='Stop requested — waiting for the cutter';try{await api(`/api/v1/cutters/${encodeURIComponent(p.id)}/stop`,'POST',{});}catch(e){if(epoch===privateEpoch)model.message=`Stop is not confirmed: ${e.message}`;}finally{await refresh();if(epoch===privateEpoch && model.stopping_cutter===p.id)model.stopping_cutter='';}return;}
- if(action==='select-cutter'){if(model.selectedCutter!==p.cutter){model.cut_preview={};model.cut_history={};model.history_error='';}model.selectedCutter=p.cutter;model.preferences.cutter=p.cutter;localStorage.setItem('cutcraft.desktop',JSON.stringify(model.preferences));return;}
+ if(action==='select-cutter'){if(model.selectedCutter!==p.cutter){model.last_execution_preview={};model.cut_preview={};model.cut_history={};model.history_error='';}model.selectedCutter=p.cutter;model.preferences.cutter=p.cutter;localStorage.setItem('cutcraft.desktop',JSON.stringify(model.preferences));return;}
  if(action==='layout'){localStorage.setItem('cutcraft.layout',p.layout);location.assign('/station');return;}
  if(action==='font-search'){filterFonts(p.query||'');return;}
  if(action==='font-upload'){
@@ -332,7 +336,7 @@ async function dispatch({action,params:p}){
      }else{
        await api(`${path}/queue`,'POST',{job_id:copy.id,revision:copy.revision,key:key()});
      }
-     model.cut_preview={copy};model.result={copy};break;
+     model.last_execution_preview={};model.cut_preview={copy};model.result={copy};break;
    }
    case 'start':{
      if(!model.me.principal)throw new Error('Sign in before starting a cut.');

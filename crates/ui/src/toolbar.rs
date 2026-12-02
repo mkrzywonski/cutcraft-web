@@ -584,6 +584,7 @@ impl Desktop {
     pub fn cutting(&mut self, ui: &mut Ui) {
         let test = self.screen() == "test-cut";
         egui::Panel::right("loading-controls").default_size(370.).min_size(310.).show(ui,|ui|{
+            egui::ScrollArea::vertical().id_salt("cut controls").show(ui,|ui|{
             ui.heading(if test{"Test Cut"}else{"Cut"});
             let cutters=list(&self.remote.state["cutters"]);
             if self.cutter.is_empty(){self.cutter=text(&self.remote.preferences["cutter"]).into();if self.cutter.is_empty()&& let Some(c)=cutters.first(){self.cutter=text(&c["id"]).into();}}
@@ -682,6 +683,12 @@ impl Desktop {
             }
             match request {"load"=>{ui.spinner();ui.label("Checking that the mat is loaded…");},"unload"=>{ui.spinner();ui.label("Checking that the mat is out…");},"prepare-cut"=>{ui.spinner();ui.label("Preparing your cut…");},"start"=>{ui.spinner();ui.label("Recording the cut and checking the cutter…");},_=>{}}
             if cutter["simulated"]==true{ui.separator();ui.label("Simulated Cameo — no physical motion");ui.horizontal(|ui|{for (load,label) in [(true,"Load virtual mat"),(false,"Unload virtual mat")]{if self.button(ui,label,!busy && if load {v["mat"]["state"]=="none"}else{v["mat_loaded"]==true}){self.send("cutter",json!({"id":self.cutter,"action":"practice","body":{"load":load}}));}}});}
+            if !busy && !uncertain && self.has_design() {
+                egui::CollapsingHeader::new("Adjust material settings").show(ui,|ui| {
+                    self.group_body(ui,"Material");
+                });
+            }
+            });
         });
         let saved = self.remote.geometry.clone();
         // Never substitute the editable draft when the owned cut preview is unavailable.
@@ -689,6 +696,23 @@ impl Desktop {
             .into_iter()
             .find(|c| c["id"] == self.cutter)
             .unwrap_or_default();
+        let last = &self.remote.cut_history["executions"][0];
+        let stopped = !self.cut_busy()
+            && self.remote.cut_preview["copy"].is_null()
+            && last["status"] == "Stopped"
+            && last["kind"] == if test { "test" } else { "main" }
+            && self.remote.last_execution_preview["cutter"] == self.cutter
+            && last["execution"].is_string()
+            && last["execution"] == self.remote.last_execution_preview["execution"];
+        let reviewed = if stopped {
+            ui.label("Stopped plan · Inspect the material to see where the cutter stopped.");
+            Some(std::mem::replace(
+                &mut self.remote.cut_preview,
+                self.remote.last_execution_preview.clone(),
+            ))
+        } else {
+            None
+        };
         let unprepared = !self.cut_busy() && self.remote.cut_preview["copy"].is_null();
         self.remote.geometry = if unprepared {
             saved.clone()
@@ -706,6 +730,9 @@ impl Desktop {
         self.canvas(ui);
         self.unprepared_cut_preview = false;
         self.remote.geometry = saved;
+        if let Some(reviewed) = reviewed {
+            self.remote.cut_preview = reviewed;
+        }
     }
 }
 
@@ -719,6 +746,7 @@ fn menu_shortcut(label: &str) -> Option<egui::KeyboardShortcut> {
         "Zoom in" | "Make design bigger" => (Modifiers::COMMAND, Key::Plus),
         "Zoom out" | "Make design smaller" => (Modifiers::COMMAND, Key::Minus),
         "Fit in window" | "Fit design to mat" => (Modifiers::COMMAND, Key::Num0),
+        "Cut Preview" => (Modifiers::COMMAND, Key::Num3),
         "Stop now" => (Modifiers::NONE, Key::Escape),
         _ => return None,
     };

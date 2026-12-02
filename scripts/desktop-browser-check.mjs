@@ -419,6 +419,7 @@ await until(async()=>{const record=JSON.parse(await fs.readFile(`${artifacts}/da
 if((await state()).state.cutters[0].view.mat.state!=='used')throw Error('Stopped test must require fresh loading');
 console.log('PASS: prepare after finished cut and Escape Stop through a help dialog; fresh loading required');
 await until(async()=>(await state()).cut_history?.executions?.[0]?.status==='Stopped','Durable Stopped outcome reaches the cut screen');
+if((await state()).last_execution_preview?.execution!==stoppedExecution)throw Error('Stopped plan lost its frozen execution geometry');
 
 await cdp('Page.reload');
 await until(async()=>await page('!!window.CutCraft && Object.keys(CutCraft.controls()).length>0'),'Reload ready');

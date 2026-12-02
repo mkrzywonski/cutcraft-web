@@ -29,6 +29,7 @@ pub struct Remote {
     pub me: Value,
     pub cut_preview: Value,
     pub cut_history: Value,
+    pub last_execution_preview: Value,
     pub history_error: String,
     pub start_recovery: Value,
     pub preferences: Value,
