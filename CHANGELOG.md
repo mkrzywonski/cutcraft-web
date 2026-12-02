@@ -4,6 +4,13 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.27.1 — 2026-12-02
+
+- A phone held sideways gets about twice the room for Cut Preview: the design's name and state move into the top bar, the tabs are shorter, and Cut Preview keeps only its Move row (the material is under Controls). The status line on a phone appears only when there is something to say.
+- On a 360-point phone the top bar's buttons no longer overlap.
+- The Cut Preview key draws its samples (cut line, cutting-area dashes, arrow, start-corner dot) instead of characters the app's fonts lacked, which showed as empty boxes.
+- On a phone, an approximate mat says so in the Move row instead of over the mat's ruler.
+
 ## 0.27.0 — 2026-12-02
 
 - New Library, Cutters and Settings screens inside the app, the same on a computer and a phone. They replace the separate `/station` pages, which are gone.

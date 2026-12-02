@@ -16,6 +16,7 @@ Claude builds M5 on `claude/m5` (developer, 2026-12-01). It starts from the fina
   - Menu holds the desktop menus. A large red Stop shows while a cut runs.
   - Tapping a field opens the iOS keyboard.
 - **0.26.1:** the window-size rule (#215). `/` always opens the workspace.
+- **0.27.1:** a sideways phone's Cut Preview gets about twice the height; the 360 px top bar fits; the Preview key is drawn.
 - **0.27.0:** the Library, Cutters and Settings screens in egui (#216), with the first-user setup,
   users, AI keys and the library backup. `/station`, its pages, its script and its browser
   check are removed; `/` redirects to `/desktop`. Not carried over: queueing a library project
@@ -44,10 +45,9 @@ Done in 0.27.0: every item below is in egui, in both arrangements, and `/station
 ## Plan, in order
 
 1. **Phone screens fit:**
-   - landscape Preview (the mat collapses at 844 × 390);
-   - the top bar and tabs at 360 px;
+   - ~~landscape Preview~~ and ~~the top bar at 360 px~~ (0.27.1);
    - dialogs and editors at phone width;
-   - the panel's cutter picker shows names.
+   - ~~the panel's cutter picker shows names~~ (fixed in M4).
 2. ~~Settings in egui~~ (0.27.0).
 3. ~~Library in egui~~ (0.27.0).
 4. ~~Cutters in egui~~ (0.27.0).

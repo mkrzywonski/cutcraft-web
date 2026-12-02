@@ -26,7 +26,11 @@ pub fn phone_arrangement(current: Option<bool>, size: egui::Vec2) -> bool {
     size.x < PHONE_WIDTH - margin || size.y < PHONE_HEIGHT - margin
 }
 const TAB_HEIGHT: f32 = 52.;
+/// Tabs on a phone held sideways, where height is what runs out.
+const SHORT_TAB_HEIGHT: f32 = 40.;
 const TOP_HEIGHT: f32 = 44.;
+/// Below this height the design line joins the top bar and Cut Preview drops its key.
+const SHORT: f32 = 600.;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PhoneTab {
@@ -44,10 +48,17 @@ impl Desktop {
         if cutting && !matches!(self.phone_tab, PhoneTab::Preview | PhoneTab::Controls) {
             self.phone_tab = PhoneTab::Controls;
         }
+        // The status line appears only when it has something to say.
+        let status = !self.remote.connected
+            || self.remote.pending
+            || self.remote.snapshot.busy.is_some()
+            || !self.remote.message.is_empty();
         if self.page.is_some() {
             // Library, Cutters and Settings: the Menu and Stop stay; the screen takes the rest.
             egui::Panel::top("phone-top").show(root, |ui| self.phone_top(ui, cutting));
-            egui::Panel::bottom("phone-status").show(root, |ui| self.status(ui));
+            if status {
+                egui::Panel::bottom("phone-status").show(root, |ui| self.status(ui));
+            }
             egui::CentralPanel::default().show(root, |ui| self.page_view(ui));
             return;
         }
@@ -55,7 +66,9 @@ impl Desktop {
         if cutting || self.has_design() {
             egui::Panel::bottom("phone-tabs").show(root, |ui| self.phone_tabs(ui, cutting));
         }
-        egui::Panel::bottom("phone-status").show(root, |ui| self.status(ui));
+        if status {
+            egui::Panel::bottom("phone-status").show(root, |ui| self.status(ui));
+        }
         egui::CentralPanel::default().show(root, |ui| {
             if cutting {
                 self.cutting(ui);
@@ -77,7 +90,30 @@ impl Desktop {
     }
 
     fn phone_top(&mut self, ui: &mut Ui, cutting: bool) {
+        let line = self
+            .remote
+            .snapshot
+            .design
+            .as_ref()
+            .filter(|_| self.page.is_none())
+            .map(|design| {
+                let status = if design.cut_ready {
+                    "ready to cut".to_owned()
+                } else if design.issues > 0 {
+                    format!("{} to resolve", design.issues)
+                } else {
+                    "not ready".to_owned()
+                };
+                format!("{} · {status}", design.name)
+            });
+        // Held sideways, the design line joins the top bar instead of taking a row of its own.
+        let short = ui.ctx().content_rect().height() < SHORT;
         ui.horizontal(|ui| {
+            if ui.available_width() < 420. {
+                // Five buttons must fit a 360-point phone.
+                ui.spacing_mut().item_spacing.x = 4.;
+                ui.spacing_mut().button_padding.x = 8.;
+            }
             let menu = ui.add(
                 egui::Button::selectable(self.phone_menu, "Menu")
                     .min_size(vec2(TOP_HEIGHT * 1.4, TOP_HEIGHT)),
@@ -131,6 +167,9 @@ impl Desktop {
                         self.phone_tab = PhoneTab::Controls;
                     }
                 }
+                if short && let Some(line) = &line {
+                    ui.add(egui::Label::new(RichText::new(line).weak()).truncate());
+                }
             });
         });
         if self.phone_menu {
@@ -138,24 +177,8 @@ impl Desktop {
             ui.separator();
             self.menus(ui);
         }
-        if let Some(design) = self
-            .remote
-            .snapshot
-            .design
-            .as_ref()
-            .filter(|_| self.page.is_none())
-        {
-            let status = if design.cut_ready {
-                "ready to cut".to_owned()
-            } else if design.issues > 0 {
-                format!("{} to resolve", design.issues)
-            } else {
-                "not ready".to_owned()
-            };
-            ui.add(
-                egui::Label::new(RichText::new(format!("{} · {status}", design.name)).weak())
-                    .truncate(),
-            );
+        if !short && let Some(line) = line {
+            ui.add(egui::Label::new(RichText::new(line).weak()).truncate());
         }
     }
 
@@ -192,10 +215,15 @@ impl Desktop {
         // The tab, not its text, sets the width: five tabs must fit a 360-point phone.
         ui.spacing_mut().button_padding = vec2(2., 6.);
         let width = (ui.available_width() - gap * (tabs.len() as f32 - 1.)) / tabs.len() as f32;
+        let height = if ui.ctx().content_rect().height() < SHORT {
+            SHORT_TAB_HEIGHT
+        } else {
+            TAB_HEIGHT
+        };
         ui.horizontal(|ui| {
             for (tab, label) in tabs {
                 let r = ui.add_sized(
-                    [width, TAB_HEIGHT],
+                    [width, height],
                     egui::Button::selectable(
                         self.phone_tab == tab,
                         RichText::new(&label).size(13.),

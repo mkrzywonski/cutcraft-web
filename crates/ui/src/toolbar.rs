@@ -1100,7 +1100,7 @@ mod interaction_tests {
                 })
                 .collect();
             assert_eq!(
-                labels.iter().any(|label| label.contains("● Start corner")),
+                labels.iter().any(|label| label.contains("Start corner")),
                 !busy,
                 "only an unprepared idle cut can show the draft mat"
             );

@@ -224,35 +224,76 @@ impl Desktop {
             self.texture_region = self.remote.picture_region;
         }
         let mat = matches!(self.screen(), "mat" | "cut" | "test-cut");
+        // A phone shows the material in Controls; a short window keeps only the Move row.
+        let short = self.phone && ui.ctx().content_rect().height() < 600.;
+        let approximate = self
+            .remote
+            .geometry
+            .mat
+            .as_ref()
+            .is_some_and(|m| m.approximate);
         if self.screen() == "mat" {
-            let sheet = self.canvas_sheet();
-            ui.strong(format!(
-                "{} · {}",
-                crate::text(&sheet["material"]["name"]),
-                crate::text(&sheet["mat_profile"]["name"])
-            ));
+            if !self.phone {
+                let sheet = self.canvas_sheet();
+                ui.strong(format!(
+                    "{} · {}",
+                    crate::text(&sheet["material"]["name"]),
+                    crate::text(&sheet["mat_profile"]["name"])
+                ));
+            }
             ui.horizontal_wrapped(|ui| {
                 ui.label("Move:");
                 for target in ["design", "media", "test spot"] {
                     let response = ui.selectable_value(&mut self.target, target.into(), target);
                     self.record(&format!("Move {target}"), &response);
                 }
+                if self.phone && approximate {
+                    ui.weak("Approximate mat");
+                }
             });
         }
-        if self.screen() == "mat" {
+        if self.screen() == "mat" && !short {
             ui.horizontal_wrapped(|ui| {
-                ui.colored_label(Color32::from_rgb(220, 0, 160), "━ Cut lines");
+                legend(
+                    ui,
+                    Legend::Line(Color32::from_rgb(220, 0, 160)),
+                    "Cut lines",
+                );
                 if self.canvas_sheet()["weeding_box"] == true {
                     ui.label("Weeding box around the artwork");
                 }
-                ui.label("╌ Cutting area");
+                legend(
+                    ui,
+                    Legend::Dashed(ui.visuals().text_color()),
+                    "Cutting area",
+                );
                 if self.remote.geometry.mat.is_some() {
-                    ui.weak("↑ Top edge goes in first     ● Start corner");
+                    legend(
+                        ui,
+                        Legend::Arrow(ui.visuals().weak_text_color()),
+                        "Top edge goes in first",
+                    );
+                    legend(
+                        ui,
+                        Legend::Dot(ui.visuals().weak_text_color()),
+                        "Start corner",
+                    );
                 }
             });
         }
-        if mat && self.screen() != "mat" && self.remote.geometry.mat.is_some() {
-            ui.weak("↑ Top edge goes in first     ● Start corner");
+        if mat && self.screen() != "mat" && self.remote.geometry.mat.is_some() && !short {
+            ui.horizontal_wrapped(|ui| {
+                legend(
+                    ui,
+                    Legend::Arrow(ui.visuals().weak_text_color()),
+                    "Top edge goes in first",
+                );
+                legend(
+                    ui,
+                    Legend::Dot(ui.visuals().weak_text_color()),
+                    "Start corner",
+                );
+            });
         }
         let available = ui.available_size().max(Vec2::splat(50.));
         let (rect, response) = ui.allocate_exact_size(available, egui::Sense::click_and_drag());
@@ -395,7 +436,10 @@ impl Desktop {
 
             if mat {
                 if let Some(m) = &self.remote.geometry.mat {
-                    crate::mat::draw_mat(&painter, m, f64::from(scale), |[x, y]| point(x, y));
+                    // The phone names an approximate mat in its Move row instead of on the mat.
+                    let mut shown = m.clone();
+                    shown.approximate &= !self.phone;
+                    crate::mat::draw_mat(&painter, &shown, f64::from(scale), |[x, y]| point(x, y));
                     if let Some([w, h]) = self.remote.geometry.cutting_area_mm {
                         let [x, y] = m.origin_mm;
                         let area = Rect::from_two_pos(
@@ -1476,4 +1520,50 @@ mod tests {
             json!({"width_mm":150.,"fixed_corner":"nw"})
         );
     }
+}
+
+/// A sample for the Preview's key, drawn rather than typed: the bundled fonts lack line glyphs.
+#[derive(Clone, Copy)]
+pub(crate) enum Legend {
+    Line(Color32),
+    Dashed(Color32),
+    Arrow(Color32),
+    Dot(Color32),
+}
+
+pub(crate) fn legend(ui: &mut Ui, sample: Legend, label: &str) {
+    // Sample and words stay together when the key wraps.
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(18., 12.), egui::Sense::hover());
+        let painter = ui.painter_at(rect);
+        let (left, right, middle) = (rect.left_center(), rect.right_center(), rect.center());
+        match sample {
+            Legend::Line(colour) => {
+                painter.line_segment([left, right], egui::Stroke::new(2., colour));
+            }
+            Legend::Dashed(colour) => {
+                painter.extend(egui::Shape::dashed_line(
+                    &[left, right],
+                    egui::Stroke::new(1.2, colour),
+                    3.,
+                    2.,
+                ));
+            }
+            Legend::Arrow(colour) => {
+                painter.arrow(
+                    rect.center_bottom(),
+                    egui::vec2(0., -rect.height()),
+                    egui::Stroke::new(1.5, colour),
+                );
+            }
+            Legend::Dot(colour) => {
+                painter.circle_filled(middle, 3.5, colour);
+            }
+        }
+        match sample {
+            Legend::Line(colour) => ui.colored_label(colour, label),
+            Legend::Dashed(_) => ui.label(label),
+            _ => ui.weak(label),
+        };
+    });
 }
