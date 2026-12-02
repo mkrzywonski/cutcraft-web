@@ -640,9 +640,12 @@ impl Desktop {
             if waiting{ui.strong("Waiting for this cutter");ui.label("Your prepared cut is in the queue. Start will be available when it is your turn and the mat is ready.");}
             if !waiting && (preview.is_null() || preview["geometry"].is_null()){ui.label(if test {"Choose Cut pattern to review the pattern and loading instructions."} else {"Choose Cut this sheet to review the design and loading instructions."});if self.button(ui,if test{"Cut pattern"}else{"Cut this sheet"},!self.remote.pending && !self.cutter.is_empty()){self.send("prepare-cut",json!({"cutter":self.cutter,"test":test}));}}
             ui.separator();
-            let state=text(&v["activity"]);ui.strong(match state{"testing"=>"Test cut in progress","cutting"=>"Cutting","paused"=>"Paused","stopping"=>"Stopping — waiting for confirmation","confirming-stop"=>"Checking that the cutter stopped","check-cutter"=>"Check the cutter",_=>if v["mat_loaded"]==true{"Mat loaded"}else{"Load the mat"}});
+            let request_owned=self.remote.cutter_request.clone();let request=request_owned.as_str();
+            let stopping=self.remote.stopping_cutter==self.cutter && !self.cutter.is_empty() || matches!(text(&v["activity"]),"stopping"|"confirming-stop");
+            let state=text(&v["activity"]);ui.strong(match state{"testing"=>"Test cut in progress","cutting"=>"Cutting","paused"=>"Paused","stopping"=>"Stopping — waiting for confirmation","confirming-stop"=>"Checking that the cutter stopped","check-cutter"=>"Check the cutter",_=>if v["mat"]["state"]=="used"{"Inspect the material"}else if v["mat_loaded"]==true{"Mat loaded"}else{"Load the mat"}});
             if busy {
-                if v["progress"].is_null(){ui.label("Starting… waiting for the first progress estimate.");}
+                if stopping {ui.spinner();ui.label("Waiting for the cutter to stop.");}
+                else if v["progress"].is_null(){ui.label("Starting… checking the cutter is ready.");}
                 else {
                     let fraction=(crate::number(&v["progress"]["fraction"]) as f32).clamp(0.,1.);
                     ui.add(egui::ProgressBar::new(fraction).text(format!("About {:.0}% (estimated)",fraction*100.)));
@@ -654,9 +657,11 @@ impl Desktop {
                 if !preview["motion"].is_null() {
                 for (colour,label) in [(crate::motion::DONE,"Black: cut (estimated)"),(crate::motion::TODO,"Red: still to cut"),(crate::motion::QUEUED,"Orange: queued; blade may be anywhere along it")] {ui.horizontal_wrapped(|ui|{let (r,_)=ui.allocate_exact_size(egui::vec2(20.,12.),egui::Sense::hover());ui.painter().rect_filled(r,2.,egui::Color32::from_gray(246));ui.painter().line_segment([r.left_center(),r.right_center()],egui::Stroke::new(2.,colour));ui.small(label);});}
                 } else {ui.small("Detailed motion preview unavailable.");}
-                let pausing=v["progress"]["phase"]=="pausing";
-                if self.button(ui,if state=="paused"{"Resume"}else if pausing{"Pausing…"}else{"Pause"},!pausing && matches!(state,"testing"|"cutting"|"paused")){self.send("cutter",json!({"id":self.cutter,"action":if state=="paused"{"resume"}else{"pause"}}));}
-                if self.button(ui,"Stop now",true){self.send("cutter",json!({"id":self.cutter,"action":"stop"}));}
+                let pausing=state!="paused" && (request=="pause" || v["pause_requested"]==true || v["progress"]["phase"]=="pausing");
+                if pausing && !stopping{ui.label("Pausing at the end of this cut…");}
+                if self.button(ui,if request=="resume"{"Resuming…"}else if state=="paused"{"Resume"}else if pausing{"Pausing…"}else{"Pause"},!self.remote.pending && !stopping && !pausing && matches!(state,"testing"|"cutting"|"paused")){self.send("cutter",json!({"id":self.cutter,"action":if state=="paused"{"resume"}else{"pause"}}));}
+                let stop=ui.add(egui::Button::new(egui::RichText::new(if stopping{"Stopping…"}else{"Stop now"}).color(egui::Color32::WHITE)).fill(egui::Color32::from_rgb(166,36,39)));
+                self.record("Stop now",&stop);if stop.clicked(){self.send("cutter",json!({"id":self.cutter,"action":"stop"}));}
             }else{
                 if v["mat"]["state"]=="unseen" && v["mat_loaded"]==true{
                     ui.label("CutCraft did not see this mat load. Confirm only if it has fresh material where this cut will go.");
@@ -670,11 +675,12 @@ impl Desktop {
                 }
                 let own_copy=preview.get("copy").filter(|c|!c.is_null());
                 let ready=!uncertain && !changed && !cancelled && (!test || tests<=self.reviewed_tests) && self.remote.connected && !self.remote.pending && v["online"]==true && v["activity"]=="idle" && v["mat"]["state"]=="fresh" && v["mat_loaded"]==true && own_copy.is_some_and(|c|c["id"]==v["turn"]["job"]["job_id"]) && !preview["geometry"].is_null();
-                if self.button(ui,"Start",ready){let start=json!({"boot":self.remote.state["boot"],"kind":if test{"test"}else{"main"},"turn":v["turn"]["id"],"job_id":v["turn"]["job"]["job_id"],"revision":v["turn"]["job"]["revision"],"generation":v["mat"]["generation"],"action_epoch":v["action_epoch"]});self.send("start",json!({"cutter":self.cutter,"start":start}));}
+                if self.named_button(ui,if request=="start"{"Starting…"}else{"Start"},"Start",ready){let start=json!({"boot":self.remote.state["boot"],"kind":if test{"test"}else{"main"},"turn":v["turn"]["id"],"job_id":v["turn"]["job"]["job_id"],"revision":v["turn"]["job"]["revision"],"generation":v["mat"]["generation"],"action_epoch":v["action_epoch"]});self.send("start",json!({"cutter":self.cutter,"start":start}));}
                 if v["mat"]["state"]=="used" {ui.strong("Fresh material needed");ui.label("Unload and load fresh material for another cut.");}
                 if tests>0{ui.label(format!("{tests} test cut(s) on this mat. The next pattern stays clear of earlier tests."));}
                 if self.button(ui,"Troubleshooting",true){self.open_dialog("troubleshooting","Troubleshooting");}
             }
+            match request {"load"=>{ui.spinner();ui.label("Checking that the mat is loaded…");},"unload"=>{ui.spinner();ui.label("Checking that the mat is out…");},"prepare-cut"=>{ui.spinner();ui.label("Preparing your cut…");},"start"=>{ui.spinner();ui.label("Recording the cut and checking the cutter…");},_=>{}}
             if cutter["simulated"]==true{ui.separator();ui.label("Simulated Cameo — no physical motion");ui.horizontal(|ui|{for (load,label) in [(true,"Load virtual mat"),(false,"Unload virtual mat")]{if self.button(ui,label,!busy && if load {v["mat"]["state"]=="none"}else{v["mat_loaded"]==true}){self.send("cutter",json!({"id":self.cutter,"action":"practice","body":{"load":load}}));}}});}
         });
         let saved = self.remote.geometry.clone();

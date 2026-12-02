@@ -927,3 +927,7 @@ The workspace checks are recorded in /tmp/codex-m4-canvas-followup-full.log.
 ### Preset editors and clean packaging (0.25.8–0.25.9)
 
 A clean checkout of a1ecc91 built the bundled desktop and server with the locked dependencies and reported version 0.25.8. The 0.25.9 mat editor exposes physical edge margins and named rulers. Material editing exposes blade, speed and force sliders and pass choices. The transport regression covers a timer tick arriving during an unfinished project read. Chromium passed the font upload, download and replacement workflow on the revised polling path.
+
+### Cut request feedback (0.25.10)
+
+The shared cutter view exposes a requested pause before the driver reaches a checkpoint. The panel acknowledges preparing, loading, starting, pausing and resuming, and keeps a red Stop control while waiting for confirmation. A used mat calls for inspection. A core test exercises pause, resume and stop before any driver progress update. The 0.25.9 Chromium workflow completed, including consecutive practice cuts, touch, keyboard, responsive overflow and idle polling.

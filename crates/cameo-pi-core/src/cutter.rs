@@ -437,6 +437,8 @@ pub struct CutterView {
     pub mat: Mat,
     pub mat_loaded: bool,
     pub activity: &'static str,
+    /// Accepted by the driver, including while waiting for its next safe checkpoint.
+    pub pause_requested: bool,
     pub execution: Option<String>,
     pub kind: Option<Kind>,
     /// The revision the running execution is cutting. The turn may have moved on to a newer
@@ -593,6 +595,7 @@ impl Cutter {
             mat: self.observer.mat(),
             mat_loaded: self.observer.loaded(),
             activity,
+            pause_requested: matches!(&self.activity, Activity::Running {controls, stopping:false, ..} if controls.pausing()),
             execution,
             kind,
             cutting,
@@ -2170,6 +2173,20 @@ mod tests {
             next.generation = 2;
             started(c.start(next));
         }
+    }
+
+    #[test]
+    fn pause_request_is_visible_before_driver_progress() {
+        let mut cutter = ready_cutter();
+        started(cutter.start(request(&cutter, Kind::Main, None, "pause")));
+        cutter.pause().unwrap();
+        assert!(cutter.view().pause_requested);
+        assert_eq!(cutter.view().activity, "cutting");
+        cutter.resume().unwrap();
+        assert!(!cutter.view().pause_requested);
+        cutter.pause().unwrap();
+        cutter.stop().unwrap();
+        assert!(!cutter.view().pause_requested);
     }
 
     #[test]

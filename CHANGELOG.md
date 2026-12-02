@@ -4,6 +4,10 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.25.10 — 2026-12-01
+
+- Show an accepted Pause through the next safe checkpoint, keep Stop visible while motion settles, and acknowledge preparation, mat and Start requests in the cut panel.
+
 ## 0.25.9 — 2026-12-01
 
 - Edit mat dimensions and sticky-grid margins by their measured edge, select rulers by side, and choose a labelled loading size. Material editing now has blade, force and speed sliders, explicit pass choices and loading-note guidance.

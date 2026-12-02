@@ -34,6 +34,8 @@ pub struct Remote {
     pub preferences: Value,
     pub connected: bool,
     pub pending: bool,
+    pub cutter_request: String,
+    pub stopping_cutter: String,
     pub cancelling: bool,
     pub message: String,
     pub result: Value,

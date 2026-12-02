@@ -92,7 +92,7 @@ impl Controls {
     pub fn stopping(&self) -> bool {
         self.stop.load(Ordering::SeqCst)
     }
-    fn pausing(&self) -> bool {
+    pub fn pausing(&self) -> bool {
         self.pause.load(Ordering::SeqCst)
     }
 }
