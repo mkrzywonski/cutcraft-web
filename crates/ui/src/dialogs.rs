@@ -20,7 +20,9 @@ impl Desktop {
                 }
                 ui.separator();
                 if self.remote.result.get("error_code").is_some() && !self.remote.message.is_empty() {ui.colored_label(egui::Color32::RED,&self.remote.message);}
-                egui::ScrollArea::vertical().max_height((ctx.content_rect().height()-150.).max(200.)).show(ui,|ui|{
+                let editor=matches!(d.kind.as_str(),"material-edit"|"mat-edit");
+                let body_height=if editor {ui.available_height()-ui.spacing().interact_size.y-18.} else {ctx.content_rect().height()-150.};
+                egui::ScrollArea::vertical().max_height(body_height.max(80.)).show(ui,|ui|{
                     match d.kind.as_str(){
                         "materials"|"mats"=>self.library_dialog(ui,&mut d),
                         "material-edit"|"mat-edit"=>{self.editor(ui,&mut d);},
@@ -178,6 +180,7 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                         _=>{}
                     }
                 });
+                if editor {self.editor_actions(ui,&d);}
             });
         if modal.should_close() {
             open = false;
@@ -375,7 +378,7 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                     d.value[key] = json!(v);
                 }
             }
-            ui.label("Loading notes");
+            let caption = ui.label("Loading notes");
             let mut notes = text(&d.value["notes"]).to_owned();
             if ui
                 .add(
@@ -383,6 +386,7 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                         .desired_rows(2)
                         .hint_text("For example, load shiny carrier side down"),
                 )
+                .labelled_by(caption.id)
                 .changed()
             {
                 d.value["notes"] = json!(notes);
@@ -499,6 +503,10 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
         }
         let default = ui.checkbox(&mut d.default_preset, "Default for new designs");
         self.record("Default for new designs", &default);
+    }
+
+    fn editor_actions(&mut self, ui: &mut Ui, d: &Dialog) {
+        let material = d.kind == "material-edit";
         ui.separator();
         ui.horizontal(|ui| {
             if self.named_button(

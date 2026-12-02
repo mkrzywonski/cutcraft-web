@@ -44,7 +44,7 @@ paired reference screenshot review.
 
 ## Remaining completion gates
 
-The developer confirmed the M4 scope in Zulip #200 and #202. Remaining are the F16 initial PDF preview and visual differences in #199, preparation-cancel and keyboard acceptance, and independent review of the final commit.
+The developer confirmed the M4 scope in Zulip #200 and #202. F16 and the comparison-view scale are corrected in 062aee3. The 0.25.15 candidate covers cancellable cut planning, the cutting-area outline and keyboard editing. Independent review of the final commit is pending.
 
 Claude independently verified font recovery, editor saves, Pause/Stop feedback and multi-viewer Pi performance at c54db74 (#198). At the same commit the paired review covered 66 fixture/view comparisons, 26 interface states, and Show me on all 16 applicable fixtures (#199). At 0.25.13, all 22 authored fixtures also passed save, library reopen and protocol geometry comparison. The practice browser exercised the frozen stopped execution; reload recovers its journal outcome.
 
@@ -923,3 +923,11 @@ A clean checkout of a1ecc91 built the bundled desktop and server with the locked
 ### Cut request feedback (0.25.10)
 
 The shared cutter view exposes a requested pause before the driver reaches a checkpoint. The panel acknowledges preparing, loading, starting, pausing and resuming, and keeps a red Stop control while waiting for confirmation. A used mat calls for inspection. A core test exercises pause, resume and stop before any driver progress update. The 0.25.9 Chromium workflow completed, including consecutive practice cuts, touch, keyboard, responsive overflow and idle polling.
+
+
+### Final desktop candidate (0.25.15)
+
+- The unresolved two-page PDF has visible first-page artwork in Chromium. Switching views with Ctrl+1/2/3 leaves its page choice pending. The worker regression checks rendered pixels as well as the unchanged session.
+- Planning exposes the exact preparation key. A deterministic service test cancels it while the worker is computing and proves a late successful response cannot publish a cut copy. Region rendering is private to its viewer and has no preparation-cancel button.
+- The simulator browser covers active reload, two tests followed by a design cut, Esc Stop from a dialog, durable history and unchanged idle canvas. The fixture suite also checks library search, reopen and protocol geometry for all 22 files.
+- Readiness and cutter selection remain at the top of the panel. Unresolved issue cards initially expose their answer buttons. The Info cards and resolved notes start collapsed, as specified in PANEL-01.

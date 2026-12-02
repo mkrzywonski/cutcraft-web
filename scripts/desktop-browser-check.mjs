@@ -238,7 +238,21 @@ await until(async()=>!!await page('CutCraft.controls()["Save changes"]'),'Mat ed
 await sleep(200);
 const matEditor=await cdp('Page.captureScreenshot',{format:'png'});
 await fs.writeFile(`${artifacts}/mat-editor.png`,Buffer.from(matEditor.data,'base64'));
-await click('Close dialog');
+async function keyStroke(key,code,windowsVirtualKeyCode,modifiers=0){
+ const event={key,code,windowsVirtualKeyCode,modifiers};
+ await cdp('Input.dispatchKeyEvent',{type:'keyDown',...event});
+ await cdp('Input.dispatchKeyEvent',{type:'keyUp',...event});
+ await sleep(100);
+}
+await click('Preset name');
+await cdp('Input.insertText',{text:'Keyboard mat fixture'});
+await keyStroke('Tab','Tab',9);
+await keyStroke('a','KeyA',65,2);
+await cdp('Input.insertText',{text:'16 1/2 in'});
+await keyStroke('Tab','Tab',9);
+await click('Save changes');
+await until(async()=>{const s=await state();return !s.pending && s.snapshot.ui.mats.some(m=>m.name==='Keyboard mat fixture' && Math.abs(m.outer_mm[0]-419.1)<0.01);},'Tab reaches width and commits a fractional inch in the mat editor');
+console.log('PASS: keyboard reaches the mat width and Tab saves the typed fraction in physical units');
 await until(async()=>!!(await state()).picture_key,'Initial source region');
 await sleep(500);
 const imageBeforeZoom=(await state()).picture_key;

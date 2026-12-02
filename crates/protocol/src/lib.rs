@@ -202,6 +202,9 @@ pub struct Geometry {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mat: Option<MatGeometry>,
+    /// The planner’s working envelope, measured from the cutter start corner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cutting_area_mm: Option<[f64; 2]>,
     /// The planned cut, on the mat.
     #[serde(default)]
     pub sheet: Vec<Stroke>,
@@ -391,6 +394,10 @@ pub mod worker {
         Open(OpenRequest),
         /// The open project as a `.cutcraft` file and its first sheet's plan, for saving.
         Export,
+        /// Read-only export used before publishing a reviewed cut copy.
+        PlanCut {
+            key: String,
+        },
         /// The server saved the project to the library: from now on it's that revision.
         Saved {
             request: CommandRequest,

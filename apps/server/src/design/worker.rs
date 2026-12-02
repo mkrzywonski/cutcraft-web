@@ -168,7 +168,11 @@ impl Control {
             active: false,
             cancelled: false,
             import,
-            cancellable: import || matches!(request, WorkerRequest::Picture(_)),
+            cancellable: import
+                || matches!(
+                    request,
+                    WorkerRequest::Picture(_) | WorkerRequest::PlanCut { .. }
+                ),
         };
     }
     pub fn begin(&self, id: u64) -> bool {
@@ -591,7 +595,7 @@ impl Worker {
                 .download(&kind)
                 .map(super::ipc::bounded_export)
                 .unwrap_or_else(|message| WorkerReply::Failed { message }),
-            WorkerRequest::Export => match self.export() {
+            WorkerRequest::Export | WorkerRequest::PlanCut { .. } => match self.export() {
                 Ok(e) => super::ipc::bounded_export(e),
                 Err(message) => WorkerReply::Failed { message },
             },
@@ -1297,6 +1301,7 @@ impl Worker {
             .map(|(r, _)| shift(r));
         Ok(Geometry {
             id: geometry_id(project.revision, Some(&plan)),
+            cutting_area_mm: Some(plan.cutting_area_mm),
             mat: Some(MatGeometry {
                 outer_mm: outer,
                 sticky_mm: if roll {

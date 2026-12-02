@@ -169,6 +169,7 @@ struct Active {
 fn request_key(request: &WorkerRequest) -> Option<String> {
     match request {
         WorkerRequest::Open(open) => Some(open.key.clone()),
+        WorkerRequest::PlanCut { key } => Some(key.clone()),
         WorkerRequest::Command(command)
             if matches!(command.id.as_str(), "prepare.decide" | "prepare.reset") =>
         {
@@ -521,7 +522,7 @@ impl Sessions {
                     tokio::time::sleep(Duration::from_millis(25)).await;
                 }
             }
-            set_phase(&session,match &request { WorkerRequest::Open(_)=>Some("Opening and making cut-ready…"),WorkerRequest::Picture(_)=>None,WorkerRequest::Command(_)|WorkerRequest::Export=>Some("Preparing…"),_=>None });
+            set_phase(&session,match &request { WorkerRequest::Open(_)=>Some("Opening and making cut-ready…"),WorkerRequest::Picture(_)=>None,WorkerRequest::PlanCut{..}=>Some("Planning your cut…"),WorkerRequest::Command(_)|WorkerRequest::Export=>Some("Preparing…"),_=>None });
             *session.current_key.lock().unwrap_or_else(|p|p.into_inner())=key.clone();
             let worker=link.as_mut().expect("just started");
             let obsolete=key.as_ref().is_some_and(|key|session.cancelled.lock().unwrap_or_else(|p|p.into_inner()).contains(key));
@@ -537,7 +538,14 @@ impl Sessions {
                 tokio::time::timeout(Duration::from_secs(30),worker.ask_inner(&request,Some(&session))).await
                     .unwrap_or_else(|_|Err("Font processing timed out.".into()))
             } else {worker.ask_inner(&request,Some(&session)).await};
+            // Close cancellation admission before returning a publishable cut plan.
+            let cancelled_plan = if let WorkerRequest::PlanCut{key}=&request {
+                let mut known=session.known.lock().unwrap_or_else(|p|p.into_inner());
+                known.remove(key);
+                session.cancelled.lock().unwrap_or_else(|p|p.into_inner()).contains(key)
+            } else {false};
             match answer {
+                Ok(_) if cancelled_plan => Err(ApiError::new(409,"cancelled","Cut preparation was cancelled.")),
                 Ok(reply) => {
                     if let WorkerReply::Snapshot(snapshot) = &reply { cache_snapshot(&session,*snapshot.clone()); }
                     Ok(reply)
@@ -545,6 +553,7 @@ impl Sessions {
                 Err(e) => {
                     if let Some(worker) = link.take() { worker.close().await; }
                     session.permit.lock().unwrap_or_else(|p| p.into_inner()).take();
+                    if cancelled_plan {return Err(ApiError::new(409,"cancelled","Cut preparation was cancelled."));}
                     Err(ApiError::new(503,"worker-stopped",format!("The design worker stopped ({e}). CutCraft will recover the last draft on the next request.")))
                 }
             }
@@ -880,7 +889,16 @@ pub(crate) async fn prepare_copy(
                 "This project changed. Review it before cutting.",
             ));
         }
-        let (name, project, plan) = match app.design.ask(&p, WorkerRequest::Export).await? {
+        let (name, project, plan) = match app
+            .design
+            .ask(
+                &p,
+                WorkerRequest::PlanCut {
+                    key: request.key.clone(),
+                },
+            )
+            .await?
+        {
             WorkerReply::Export {
                 name,
                 project,
@@ -1006,34 +1024,32 @@ pub(crate) async fn cancel_preparation(
     p: &Principal,
     key: &str,
 ) -> Result<serde_json::Value, ApiError> {
-    let session = app.design.session(p)?;
-    let known = session
-        .known
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .contains(key);
-    if !known {
-        return Ok(serde_json::json!({"cancel_requested":false}));
+    let requested = cancel_session_preparation(app.design.session(p)?, key).await;
+    Ok(serde_json::json!({"cancel_requested":requested}))
+}
+
+async fn cancel_session_preparation(session: Arc<Session>, key: &str) -> bool {
+    {
+        let known = session.known.lock().unwrap_or_else(|p| p.into_inner());
+        if !known.contains(key) {
+            return false;
+        }
+        session
+            .cancelled
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(key.into());
     }
-    session
-        .cancelled
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .insert(key.into());
     let active = session
         .active
         .lock()
         .unwrap_or_else(|p| p.into_inner())
         .clone()
         .filter(|active| active.key.as_deref() == Some(key));
-    let requested = match active {
-        Some(active) => {
-            request_cancel(session.clone(), active).await;
-            true
-        }
-        None => true,
-    };
-    Ok(serde_json::json!({"cancel_requested":requested}))
+    if let Some(active) = active {
+        request_cancel(session, active).await;
+    }
+    true
 }
 
 async fn request_cancel(session: Arc<Session>, active: Active) {
@@ -2271,6 +2287,59 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.error, "preparation-busy");
         assert_eq!(sessions.pool.slots.available_permits(), MAX_WORKERS);
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_plan_discards_even_a_successful_worker_response() {
+        let dir = tempfile::tempdir().unwrap();
+        let sessions = Arc::new(Sessions::new(
+            Mode::Thread,
+            dir.path().join("people"),
+            dir.path().join("lists"),
+        ));
+        let p = principal("household");
+        let session = sessions.session(&p).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        *session.link.lock().await = Some(Link::Thread(ThreadLink {
+            send: tx,
+            control: None,
+            next: 1,
+        }));
+        let planning = tokio::spawn(async move {
+            sessions
+                .ask(
+                    &p,
+                    WorkerRequest::PlanCut {
+                        key: "review".into(),
+                    },
+                )
+                .await
+        });
+        let (reply, rx) = tokio::task::spawn_blocking(move || {
+            let (_, request, reply) = rx.recv().unwrap();
+            assert!(matches!(request, WorkerRequest::Checkpoint));
+            assert!(reply.send(WorkerReply::Replay { result: None }).is_ok());
+            let (_, request, reply) = rx.recv().unwrap();
+            assert!(matches!(request, WorkerRequest::PlanCut { .. }));
+            (reply, rx)
+        })
+        .await
+        .unwrap();
+        assert!(!cancel_session_preparation(session.clone(), "another-key").await);
+        assert!(cancel_session_preparation(session.clone(), "review").await);
+        assert!(
+            reply
+                .send(WorkerReply::Export {
+                    name: "Design".into(),
+                    project: "{}".into(),
+                    plan: "{}".into(),
+                    saved: None
+                })
+                .is_ok()
+        );
+        assert_eq!(planning.await.unwrap().unwrap_err().error, "cancelled");
+        assert!(!cancel_session_preparation(session, "review").await);
+        drop(rx);
     }
 
     /// Cancelling the HTTP-facing future leaves the exchange alive until its reply is consumed.

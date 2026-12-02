@@ -234,7 +234,7 @@ impl Desktop {
                 if self.canvas_sheet()["weeding_box"] == true {
                     ui.label("Weeding box around the artwork");
                 }
-                ui.label("Grid border · cutting area");
+                ui.label("╌ Cutting area");
             });
         }
         let available = ui.available_size().max(Vec2::splat(50.));
@@ -384,6 +384,26 @@ impl Desktop {
             if mat {
                 if let Some(m) = &self.remote.geometry.mat {
                     crate::mat::draw_mat(&painter, m, f64::from(scale), |[x, y]| point(x, y));
+                    if let Some([w, h]) = self.remote.geometry.cutting_area_mm {
+                        let [x, y] = m.origin_mm;
+                        let area = Rect::from_two_pos(
+                            point(x, y),
+                            point(x + w, (y + h).min(m.outer_mm[1])),
+                        );
+                        let border = [
+                            area.left_top(),
+                            area.right_top(),
+                            area.right_bottom(),
+                            area.left_bottom(),
+                            area.left_top(),
+                        ];
+                        painter.extend(egui::Shape::dashed_line(
+                            &border,
+                            Stroke::new(1., Color32::from_rgb(65, 125, 105)),
+                            5.,
+                            3.,
+                        ));
+                    }
                     if let Some([x0, y0, x1, y1]) = self.media_bounds() {
                         painter.rect_filled(
                             Rect::from_min_max(point(x0, y0), point(x1, y1)),

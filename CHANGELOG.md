@@ -4,6 +4,10 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.25.15 — 2026-12-02
+
+- Cancel the planning step before a cut copy is published. The cut preview draws the planner’s actual cutting area. The material and mat editors keep Save and Cancel visible while their fields scroll.
+
 ## 0.25.14 — 2026-12-02
 
 - Preview the first PDF page while the page choice is pending. Match the comparison views’ fit scale, name row colours and highlight the toolbar Stop control.
