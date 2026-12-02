@@ -6,7 +6,7 @@ change to this repository, alongside [`AGENTS.md`](../AGENTS.md) (the short rule
 [specification](spec.md) (what to build). Where this document and the spec disagree, the spec wins
 and this document is corrected.
 
-It collects what worked on CutCraft and cameo-pi, and adds what a public, multi-user product needs.
+It collects what worked on CutCraft, and adds what a public, multi-user product needs.
 
 **Agents use this document as their working procedure:**
 - **Writing a change:** [§2.3](#23-from-idea-to-code), then run the checks
@@ -155,7 +155,7 @@ It collects what worked on CutCraft and cameo-pi, and adds what a public, multi-
   - **Formats:** each on-disk format has a `schema_version` and a tested migration from every
     version still supported.
 - **Time and randomness** come through injectable clocks and sources, so tests run without real
-  waiting (CutCraft's virtual clock, cameo-pi's `WallClock`).
+  waiting (a virtual clock in tests, `WallClock` in the program).
 - **Logging:**
   - **Where:** to standard error, picked up by the journal.
   - **What it never contains:** passwords, keys, tokens, Wi-Fi details, cutter serials, design
@@ -189,7 +189,7 @@ It collects what worked on CutCraft and cameo-pi, and adds what a public, multi-
 ### 4.1 Compact layout (HTML)
 
 - **Plain HTML, CSS and JavaScript,** embedded in the program. No build step, no framework, nothing
-  fetched from the internet, as in cameo-pi.
+  fetched from the internet.
 - **One strict Content Security Policy for the whole origin,** the desktop layout's shell included:
   no inline scripts or styles, no `eval`, only `wasm-unsafe-eval` for the WebAssembly. The wasm
   loader is an external script like any other. A test enforces it.
@@ -202,7 +202,7 @@ It collects what worked on CutCraft and cameo-pi, and adds what a public, multi-
 - **Accessibility:** every control has a label; contrast meets WCAG AA in both themes; state isn't
   shown by colour alone; the page works with the system's larger text sizes.
 - **Live updates never steal a tap:** redrawing keeps focus, scroll position and any open menu,
-  as cameo-pi's browser checks require.
+  as the browser checks require.
 
 ### 4.2 Desktop layout (wasm)
 
@@ -273,7 +273,7 @@ that would fail if it broke.
 | **Browser** | Headless Chromium against a scratch server: the compact layout at 360×740 and 390×844, the desktop layout at 1280×800 and 1920×1080, switching layouts mid-project, the CSP, live updates during taps. | Every change to the web side, CI |
 | **Layout parity** | Every user-facing registry command (except the window commands, spec §9.3) is reached in both layouts, or is in `docs/layout-exceptions.md`. | CI |
 | **Desktop parity** | The desktop layout and the test-harness desktop app give the same snapshots for the same commands, on authored fixtures. | CI; on the archive locally |
-| **Backups** | A scratch OpenSSH server with failures injected at each step (cameo-pi's `backup-check.sh`, extended to schema 3). | CI |
+| **Backups** | A scratch OpenSSH server with failures injected at each step (`backup-check.sh`, schema 3). | CI |
 | **Packaging** | Install, upgrade, update-drain and removal in a Debian container, for arm64 and amd64. The built image is read back. | CI on release branches |
 | **Archive** | The developer's private design archive (`CUTCRAFT_CORPUS_DIR`) against the local acceptance manifest. Results stay in `local/`. | Locally, before VectorCraft bumps and releases |
 | **Performance** | The spec §19 targets, measured on the Pi 5 and recorded in `local/` with the commit. | Before each release; milestone 0 sets the baseline |
@@ -313,7 +313,7 @@ GitHub Actions on every push and pull request to `main`:
 3. **Browser checks** (headless Chromium) and the layout parity check.
 4. **Backup checks** against a scratch OpenSSH server.
 5. **On release branches and tags:** packaging in Debian containers, then the release workflow
-   (packages, image, apt repository), as in cameo-pi 0.23.0.
+   (packages, image, apt repository).
 
 A red `main` is fixed before anything else is merged.
 

@@ -4,17 +4,15 @@
 in: open it in a browser on any computer, tablet or phone, prepare a design and cut it. Nothing to
 install on the computers, no USB drivers, one place for every project.
 
-It replaces two earlier projects by the same developer, and brings their code in:
-- **CutCraft:** a desktop app that makes designs cut-ready and cuts them on an original Silhouette
-  Cameo.
-- **cameo-pi:** a network cut server with a library, phone-friendly pages, backups and MCP.
+It replaces CutCraft, the developer's desktop app that makes designs cut-ready and cuts them on an
+original Silhouette Cameo.
 
-On a computer it looks and works like CutCraft. A phone gets its own thumb-friendly pages, with the
-same capabilities.
+On a computer it looks and works like CutCraft. On a phone the same app arranges itself for a small
+screen, with the same capabilities.
 
 **Status:** the revised [specification](docs/spec.md) includes the CutCraft 1.0.5 parity
-requirements. This is the independent M4 implementation branch, still under development:
-[M4 progress and remaining gates](docs/m4-progress.md). The M3 service remains its base.
+requirements. M4 (the desktop layout) is done; M5 (the phone arrangement and every screen in
+the same app) is under way: [M5 progress](docs/m5-progress.md).
 
 The four native Cargo checks work on a fresh checkout without generated browser files.
 Such a development binary explicitly reports the desktop layout unavailable until it is bundled.

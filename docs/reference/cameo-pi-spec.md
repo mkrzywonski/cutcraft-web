@@ -1,5 +1,12 @@
 # cameo-pi specification
 
+> **Imported reference only.** cameo-pi was an unreleased experiment (CutCraft-Web spec §2,
+> decision #216). This file documents the behaviour of server code imported from it, and the
+> CutCraft-Web spec cites it only for that: the library on disk (§7), cutting and the fresh-mat
+> rule (§8), requests and live state (§9), users and browser protections (§14.1, §14.3, §14.4)
+> and the library backup (§15). Everything else here, including the web interface (§12),
+> pairing (§14.2), CutCraft integration (§11), packaging and milestones, does not apply.
+
 Status: fifth draft (2026-10-24), written before any code and revised after two rounds of design review
 ([§21](#21-revision-history)). It records the agreed design goals, the design proposed for them, and
 the questions still open ([§18](#18-open-questions)). Nothing here has been tested on hardware yet.

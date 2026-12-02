@@ -4,9 +4,10 @@
   [docs/development.md](docs/development.md)** (how: workflow, tests, reviews, definition of done).
   Use the latter's §13–15 when writing, testing or reviewing any change.
   Raise new questions with the developer rather than deciding them; the spec records the answers.
-- CutCraft-Web is the one product. It replaces CutCraft and cameo-pi, whose repositories are
-  private and will be deleted: their code is imported here (spec §5.2) and recorded in
-  `docs/provenance.md`. Never depend on either old repository, and don't bring over their revision history.
+- CutCraft-Web is the one product. It replaces CutCraft. cameo-pi was an unreleased experiment:
+  some of its server code was imported (spec §5.2, `docs/provenance.md`), but nothing supports it.
+  Don't carry over its UI, flows, compatibility or wording. Both old repositories are private and
+  will be deleted. Never depend on either, and don't bring over their revision history.
   VectorCraft stays an external dependency pinned to a full commit hash.
 - Coordinate writers as `docs/development.md` §2 says: `~/cutcraft-web` is the integration tree on
   `main`; work happens on `<who>/<topic>` branches in `~/cutcraft-web-worktrees/<who>-<topic>`, one
@@ -26,7 +27,7 @@
   `cargo test --workspace --locked` and `cargo build --workspace --locked`.
 - **Physical motion needs the developer present and confirming.** Develop against the Simulated
   Cameo. Discovery never opens devices or sends commands.
-- Never write cryptography: rustls with ring, rcgen, argon2, sha2, getrandom, as in cameo-pi.
+- Never write cryptography: rustls with ring, rcgen, argon2, sha2, getrandom.
 - Every user-facing action is one validated action in the program, the same from both layouts
   and MCP, through CutCraft's command registry. Both layouts have the same capabilities. There is
   no separate state for any client (spec §5, §9).

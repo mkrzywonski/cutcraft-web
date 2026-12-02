@@ -656,6 +656,9 @@ include raw commands for diagnosis. Reports stay local until the user shares the
 
 ### 5.11 Cutting on cameo-pi
 
+> **Does not apply to CutCraft-Web.** cameo-pi was an unreleased experiment; pairing, Send to
+> cameo-pi and remote cutters are not carried forward (CutCraft-Web spec §2, decision #216).
+
 [cameo-pi](https://github.com/mkrzywonski/cameo-pi) is a network cut server: a Raspberry Pi
 plugged into the Cameo, so the cutter can sit in another room. Each of its cutters is just another
 cutter in CutCraft (cameo-pi spec §11). CutCraft prepares and plans as always; the Pi validates

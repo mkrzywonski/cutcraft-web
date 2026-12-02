@@ -1,13 +1,19 @@
 # M5 mobile view design guide
 
-Status: **design proposal, 2026-10-28**, for review before M5 implementation.
+Status: **design proposal, 2026-10-28, revised 2026-12-02.** Later developer decisions take
+precedence where this guide disagrees:
+- **#189:** the phone is the same egui app, arranged for a phone. It is not a separate HTML front end.
+- **#215:** the window's size chooses the arrangement.
+- **#216:** there is no cameo-pi UI; every screen is egui.
+
+[M5 progress](m5-progress.md) tracks the work.
 This extends [the web specification](spec.md) and preserves [the full CutCraft contract](cutcraft-ui.md).
 It proposes phone presentation, not fewer capabilities or another preparation engine.
 Nothing here approves M4, bypasses [the M1–M3 findings](design-audit/m3-review.md), or claims mobile
 acceptance has passed. Grok's M4 implementation remains separate.
 
 The recommendation: **one useful workspace at a time**. In portrait, show either a full-width
-preview or full-width Controls. Use labelled navigation and familiar cards from cameo-pi.
+preview or full-width Controls, with labelled navigation.
 Keep every preparation, material, mat, file and cutting action reachable without rotating the phone.
 Landscape is an optional better comparison view, never a prerequisite for completing a task.
 
@@ -26,21 +32,8 @@ Reviewed CutCraft **1.0.5, `39654a9465ecdef7478703ee586276304dbc29c6`**:
   and `workspace.rs` provide the detailed control inventory. The command registry's menu metadata
   is not the literal UI menu; the actual native menus are the reference.
 
-Reviewed cameo-pi **0.23.0, `d60d963a24517df79ec968a8d04b3cdb42b0af31`**:
-
-- Actual served UI in headless Chromium at 390 × 844 CSS pixels, touch emulation, authored square,
-  scratch data and only the practice cutter. Opened Cutters, Library, project detail, Adjust,
-  loading and Settings. None of those pages overflowed horizontally at that size.
-- `apps/server/web/{index.html,app.css,app.js}`: labelled bottom tabs, 48-pixel input/button
-  minimums, 64-pixel primary actions, cards, full-width forms, folder picker and loading steps.
-- No physical motion, no user/private artwork, and no changes to either reference checkout.
-  Screenshot review is not a real-device usability or accessibility certification.
-
-Useful cameo-pi patterns: persistent labelled navigation, plain cutter status, searchable/list
-navigation, preview above a focused form, collapsible Settings and explicit load/Start steps.
-Do **not** carry over its reduced preparation scope, external-desktop catalog sync, repeated
-full-height administrative warnings, single long Adjust form, or combined “Save and cut” action.
-Those conflict with the full web workflow or waste the phone's working area.
+cameo-pi, an unreleased experiment, was also reviewed in October. It is not a model for this
+guide: none of its pages, patterns or flows are carried forward (decision #216).
 
 ## 2. Classification of reference elements
 
@@ -87,15 +80,15 @@ is excluded. No reference capability is removed by this table.
 | Loading checklist / blade/material notes | Suitable | Plain steps with full names and small mat diagram; Start stays distinct from navigation. |
 | Pause/Resume and Stop | Suitable after enlargement | Visible active-execution bar; Stop immediate, never in overflow or behind confirmation. |
 | Scenario selector | Suitable only for simulation | Clearly “Practice cutter scenario”; no production tool setting with this name. |
-| Queue/history/list cards | Suitable | Extend cameo-pi; stable rows, visible actor/status, safe release/reorder interactions. |
+| Queue/history/list cards | Suitable | egui list rows: stable rows, visible actor/status, safe release/reorder interactions. |
 | Troubleshooting, help, About | Suitable | Full-width reading pages, clickable links and Back; text size supported. |
 | AI setup, named keys, account/backup forms | Suitable after reflow | Settings sections, wrapped text, Copy buttons, correct permissions; no secrets in URLs. |
 | Keyboard shortcuts | Not sufficient on their own | Optional external-keyboard convenience; every action has touch access. |
 
 ## 3. Phone navigation and page structure
 
-**M5-01 — Top-level destinations:** extend cameo-pi's bottom tabs to **Design · Library · Cutters ·
-Settings**. Show labels with icons; no more than four destinations. Help lives in Settings and
+**M5-01 — Top-level destinations:** the design workspace, with its view tabs, is home. Library,
+Cutters and Settings are egui screens, reached from Menu in both arrangements. Help lives in Settings and
 has a shortcut in project Actions/issue cards. No sign-in/account controls hidden behind a
 non-working desktop screen. Empty Design offers Open design and Open project.
 
@@ -199,9 +192,9 @@ needs, keyboard and Pencil. No hover-only, right-click-only or long-press-only c
 | Cut pause/resume/Stop/reset | Active cutter action bar; completion screen's explicit Start over resets project completion only, never safety receipts. Stop has no confirmation. |
 | Help: design guide, troubleshooting, AI setup, manual, About | Settings → Help, plus Actions → Help and contextual issue links. Bundled content works on LAN without internet; external links identified. |
 | AI connection and keys | Settings → AI tools. Human-only named key administration, Copy endpoint/setup, safe wrapping, show-once secrets and revocation. |
-| Library folders/search/sort/notes/move/delete/restore/export | Library pages extend cameo-pi. Actions target selected item; non-destructive selection first, explicit delete. No required hover/context-click. |
+| Library folders/search/sort/notes/move/delete/restore/export | The egui Library screen. Actions target selected item; non-destructive selection first, explicit delete. No required hover/context-click. |
 | Accounts/password/users/backups | Settings with existing roles, accessible login/expired-session flow. Backup controls follow web spec, never AI self-administration. |
-| Cutter selection/queue/history/release | Cutters pages extend cameo-pi; Design keeps selected cutter summary. Readiness/action controls refer to the explicit chosen cutter and reviewed copy. |
+| Cutter selection/queue/history/release | The egui Cutters screen; Design keeps selected cutter summary. Readiness/action controls refer to the explicit chosen cutter and reviewed copy. |
 
 The M5 command-parity inventory must list every user-facing registry command and its route or an
 approved exception. This table is a design map, not a substitute for that generated acceptance
@@ -297,8 +290,7 @@ loading. No phone-only exception to that authority. Ordinary preset Save remains
 
 ## 10. Accessibility and visual treatment
 
-**M5-20:** keep cameo-pi's calm cards, readable text and labelled controls; align colours/icons
-with the new product. Proposed minimum target is 48 × 48 CSS pixels for interactive controls,
+**M5-20:** calm, readable egui styling with labelled controls, consistent with the desktop. Proposed minimum target is 48 × 48 CSS pixels for interactive controls,
 with 8-pixel separation where accidental taps matter; active Stop preferably 64 pixels high.
 Body text starts around 16–17 CSS pixels and honours the app's text preference and browser text
 scaling. Do not shrink type to make a desktop layout fit. Preserve 10–24 point preference semantics
@@ -313,8 +305,8 @@ retain visible white artwork, selection outlines, mat boundaries and cut-state d
 
 ## 11. M5 implementation slices and dependencies
 
-1. **Shell and navigation:** authenticated compact routes, four tabs, local preview state,
-   keyboard/safe-area handling, complete read-only contract. Reuse cameo-pi cards/list/picker patterns.
+1. **Shell and navigation:** the egui phone arrangement, its view tabs, local preview state,
+   keyboard/safe-area handling, and the Library, Cutters and Settings screens in egui.
 2. **Preparation:** all four portrait representations, optional landscape Compare, Issues/Info
    choices and row selection, coherent source/line geometry, Show me/back, shared Undo/Redo.
 3. **Settings and placement:** all ten groups, material/mat pickers and editors, project/media/test

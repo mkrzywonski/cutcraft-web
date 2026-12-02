@@ -6,7 +6,7 @@ Claude builds M5 on `claude/m5` (developer, 2026-12-01). It starts from the fina
 
 - **#189:** the phone layout is an arrangement of the existing egui app. It is not a separate JavaScript front end.
 - **#215:** the window's size chooses the arrangement: phone below 600 CSS px wide or 480 tall, desktop otherwise. There is no pointer test, it switches live, and a 20 px margin stops flicker.
-- **#216:** discard the cameo-pi UI and use egui for every screen. The `/station` pages are rebuilt in egui and then removed, together with cameo-pi's separate cut flow. The server's HTTP and MCP actions stay; only the UI moves.
+- **#216:** discard the cameo-pi UI and use egui for every screen. cameo-pi was an unreleased experiment; nothing is kept to support it (developer, 2026-12-02). The `/station` pages are rebuilt in egui and then removed, together with cameo-pi's separate cut flow. The server's HTTP and MCP actions stay; only the UI moves.
 - **#202:** touch and Apple Pencil acceptance, including the desktop layout on iPad, belong to M5.
 
 ## Done
@@ -49,10 +49,17 @@ Every item below must be reachable in egui from both arrangements before `/stati
    - versions with thumbnails;
    - Recently deleted.
 4. **Cutters in egui:** status, queue, last cut, history and the practice mat for every cutter. A queued job opens in the workspace.
-5. **Remove `/station`:**
-   - delete `app.js`, `app.css` and `index.html` and the route;
-   - delete the endpoints used only by cameo-pi's cut flow, once nothing else uses them;
-   - remove user-visible "cameo-pi" text.
+5. **Remove what only served cameo-pi** (developer, 2026-12-02: it was an unreleased experiment;
+   carry nothing for it):
+   - the `/station` pages: `app.js`, `app.css`, `index.html` and their route;
+   - its cut flow's endpoints: `jobs/:id/adjust(/preview)`, and `catalog` (the Adjust lists that
+     the desktop app synced);
+   - pairing the desktop app with a Pi: `/api/v1/pair*`, the `crates/station` client, the
+     registry's `station_*`, `cut_send`, `cut_confirm_fresh` and `device: remote`, and their
+     entries in `docs/help/mcp.md`. AI-key pairing for MCP stays if MCP clients use it; check first;
+   - user-visible "cameo-pi" text, and the names `cameo-pi` (the server package) and
+     `cameo-pi-core` (the crate), which become CutCraft-Web names;
+   - backup schemas 1 and 2 on restore, if the code still accepts them.
 6. **Touch and Pencil** (#202):
    - drag on the mat, pinch and pan for inspection;
    - row inspection without hover;

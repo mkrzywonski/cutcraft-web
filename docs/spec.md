@@ -30,10 +30,10 @@ not quietly dropped. Implementation remains paused for this design review.
 
 ## 1. Purpose
 
-CutCraft-Web is the one product: [CutCraft](https://github.com/mkrzywonski/cutcraft) and
-[cameo-pi](https://github.com/mkrzywonski/cameo-pi) made into a self-hosted web service. One small home
-server with the Silhouette Cameo plugged in does everything both did. People use it from a browser on
-whatever device is at hand, with the same capabilities on each:
+CutCraft-Web is the one product: [CutCraft](https://github.com/mkrzywonski/cutcraft) made into a
+self-hosted web service. One small home server with the Silhouette Cameo plugged in does everything
+the desktop app did, and adds a shared library, several users, backups and cutting from any device.
+People use it from a browser on whatever device is at hand, with the same capabilities on each:
 - **On a computer or a large tablet:** the desktop layout, following CutCraft's UI.
 - **On a phone:** the compact layout, the same egui app arranged for a phone.
 
@@ -51,10 +51,14 @@ browser needs none of that, and the Cameo plugs into the server instead of a lap
 From the developer, 2026-10-26:
 
 1. **One product: CutCraft-Web.**
-   - **The old products are retired.** The CutCraft desktop app and cameo-pi are not developed or
-     shipped further.
-   - **Their repositories are now private,** and will be deleted when CutCraft-Web is done.
-   - **Their code** is brought into this repository ([§5.2](#52-one-self-contained-workspace)).
+   - **The CutCraft desktop app is retired.** It is not developed or shipped further.
+   - **cameo-pi was an unreleased experiment.** It never went into production, and nothing
+     supports it: no compatibility, migration, pairing or UI from it is carried forward. Its server
+     code for the cutter service, the library, users and backups was imported because it works
+     ([§5.2](#52-one-self-contained-workspace), [provenance](provenance.md)). Where this spec
+     relies on that code's documented behaviour, it cites the
+     [imported reference](reference/cameo-pi-spec.md) by section.
+   - **The old repositories are now private,** and will be deleted when CutCraft-Web is done.
 2. **Architecture B:** CutCraft's work runs on the server, and the browser is the screen. Running it
    inside the browser was set aside: it would lose live MCP for the open project and installed fonts
    in Safari.
@@ -97,7 +101,7 @@ From the developer, 2026-11-13 (Zulip #159, approved #160):
 
   Any always-on Debian machine (amd64 or arm64) with 8 GB also works. That's the route for Docker.
 - **Cutter:** an original Silhouette Cameo over USB, driven by the cutter service
-  ([§14](#14-cutting)). Several cutters work, as in cameo-pi.
+  ([§14](#14-cutting)). Several cutters can be plugged in at once.
 - **Browsers that must work:**
 
 | Device | Browser | Layout |
@@ -125,7 +129,7 @@ From the developer, 2026-11-13 (Zulip #159, approved #160):
 | **Material**, **Mat** | As in CutCraft. |
 | **Make cut-ready**, **Test cut**, **Cut preview** | As in CutCraft. |
 | **Load the mat** | Fresh loading unless the safe retained-load context (§23 Q2) permits reuse. |
-| **User**, **Admin** | As in cameo-pi. |
+| **User**, **Admin** | A person with a login; an admin also manages users, backups and AI keys. |
 
 Avoid "job", "server", "session", "endpoint", "token", "WebAssembly", "worker" and "revision" in the
 interface. Only the label changes: the library's storage format can stay as it is
@@ -147,7 +151,7 @@ AI tool ─────────── MCP ───────────�
 - **One installed program, one address, one login.**
 - **The front** owns HTTPS, logins, the authority policy ([§6](#6-who-may-do-what)), the browser
   API ([§13](#13-between-browser-and-server)), MCP, the library, users and backups.
-- **The cutter service** owns the cutters, as cameo-pi's per-cutter workers do: turns, the queue, the
+- **The cutter service** owns the cutters, with one worker per cutter: turns, the queue, the
   fresh-mat rule with the §23 Q2 reuse exception, Start, Pause and Stop. It is small and never parses a design.
 - **Each person's design session runs in a preparation worker:** a child process running
   CutCraft's controller. This was the developer's leaning, and both reviewers agreed: a thread can't
@@ -191,8 +195,6 @@ VectorCraft stays an external dependency, pinned to a full commit, as CutCraft p
     `AGENTS.md`).
 - **What else comes in:** the tests that matter, including the protocol, cutter, remote Start/Stop
   and backup regressions, and the browser checks.
-- **cameo-pi's 0.23.0 packaging work** (the `.deb`, the signed apt repository, the install script,
-  the SD image) moves here too.
 - **Acceptance:** a fresh public checkout builds and passes the four cargo checks with no
   credentials for either old repository, including every `Cargo.lock` source.
 - **The CutCraft desktop app is kept only as a test harness:** the same UI over a local backend, for
@@ -207,8 +209,8 @@ let one person, or their AI key, reach another person's work or the server's sec
   open-mode household. The browser session, its WebSocket and that person's MCP key are bound to
   that person.
 - **The authority policy** is enforced on the server, for every command and route:
-  - **Each command has a class:** read, edit, cut or admin. Admin commands are web-only, as backup
-    setup, users and keys are in cameo-pi.
+  - **Each command has a class:** read, edit, cut or admin. Admin commands (backup setup, users
+    and keys) are web-only.
   - **Owned identifiers, never paths.** Browser and MCP requests name files by identifiers the
     server issued: designs, fonts, drafts, library projects, exports. The adapter resolves an
     identifier only inside the person's own area, or the shared library, refusing traversal and
@@ -219,7 +221,7 @@ let one person, or their AI key, reach another person's work or the server's sec
   - **Each person's own:** designs, drafts and settings. No one else can read it.
   - **Shared by the household:** the project library, its fonts, and the material/mat lists. Every
     user can change them, with no admin check; saved projects retain their own setting snapshots.
-- **Open mode** (no users yet, as in cameo-pi): one household principal. When the first admin is
+- **Open mode** (no users yet): one household principal. When the first admin is
   created, the household's area becomes theirs.
 - **Cutting keeps the actor.** A worker reaches the cutter service as its person, with a per-person
   internal credential, so the queue, history and audit name who cut. There is no shared
@@ -490,7 +492,7 @@ picture of the visible region at the current zoom. The browser does the same:
   - **No `SharedArrayBuffer`,** so no COOP/COEP headers are needed.
   - **The size** is about 13 MB, about 5 MB compressed, for VectorCraft's own shell; CutCraft's is to
     be measured.
-- **Security:** cameo-pi's rules apply.
+- **Security:**
   - **HTTPS** with the server's own certificate.
     An operator-managed LAN proxy may provide the browser-facing trusted certificate and forward
     HTTPS to the server, preserving Host, Origin, Secure cookies and unbuffered live streams.
@@ -503,8 +505,9 @@ picture of the visible region at the current zoom. The browser does the same:
 
 ## 14. Cutting
 
-- **The same cutting as cameo-pi:** turns, the queue, the fresh-mat rule, test cuts, live progress,
-  Pause and Stop, and cut history, in both layouts.
+- **Cutting:** turns, the queue, the fresh-mat rule, test cuts, live progress, Pause and Stop, and
+  cut history, in both layouts. The cutter service's rules are in the [imported reference](reference/cameo-pi-spec.md),
+  §8 and §9.
 - **Navigation is separate from handoff:** toolbar/menu **Cut** only opens the cut screen and
   requires a current ready plan. It never prepares, queues or starts a cut. That screen's explicit
   **Cut / Cut again / Cut pattern** action creates the validated frozen copy for review/queueing;
@@ -540,7 +543,8 @@ picture of the visible region at the current zoom. The browser does the same:
       browser whose protocol version no longer matches reloads itself.
   - **A forced stop or a power cut** is recorded as interrupted, and motion never resumes by
     itself.
-- **Physical safety rules are cameo-pi's,** and stay in the cutter service.
+- **Physical safety rules stay in the cutter service:** seeing the mat, the fresh-mat rule,
+  turns, states and crash recovery ([imported reference](reference/cameo-pi-spec.md), §8).
 
 ## 15. MCP
 
@@ -556,18 +560,19 @@ picture of the visible region at the current zoom. The browser does the same:
 
 ## 16. The library
 
-- **cameo-pi's library,** shared by the household: folders, notes, cut history, Recently deleted,
-  search and sort.
-- **A project** is a `.cutcraft` (which embeds its design), stored as cameo-pi stores a job: a
-  folder with its details and numbered revisions. "Project" is only the label, so the storage
-  stays.
+- **The library,** shared by the household: folders, notes, cut history, Recently deleted, search
+  and sort.
+- **A project** is a `.cutcraft` (which embeds its design), stored as a folder with its details
+  and numbered revisions ([imported reference](reference/cameo-pi-spec.md), §7). The storage calls it a job; people see
+  "project".
 - **Opening** a project loads it into the session. **Save** adds a revision ([§11](#11-saving)).
 - **Fonts:** the library also holds the household's installed fonts, with Upload, Download and
   Remove ([§10](#10-designs-fonts-and-files)).
 
 ## 17. Users and security
 
-- cameo-pi's users, admins, open mode, `reset-admin` and certificate handling.
+- Users, admins, open mode, `reset-admin` and certificate handling ([imported reference](reference/cameo-pi-spec.md),
+  §14.1, §14.3, §14.4).
 - The authority policy ([§6](#6-who-may-do-what)) applies to every route, every command and MCP.
 - **Removing a user:** that person's own area goes to Recently deleted; their library projects
   stay.
@@ -640,15 +645,16 @@ UI split:
 
 ## 20. Backups and migration
 
-- **cameo-pi's backup, extended** (schema 3):
+- **The library backup, extended** (schema 3; the imported backup is in the
+  [imported reference](reference/cameo-pi-spec.md), §15):
   - **Per person:** each person's area, under their user id, with their name recorded.
   - **Unchanged:** the library, and schema 2's immutable-generation rules and retained-key
     warnings.
   - **Fonts:** the library's installed fonts are backed up and restored with it. Bundled fonts and
     the operating system's fonts are not backed up.
-  - **Never backed up:** passwords and login sessions, AI keys, the backup's SSH key, the TLS key,
-    pairings.
-  - **Restoring older backups:** schema 1 and 2 restore as libraries only.
+  - **Never backed up:** passwords and login sessions, AI keys, the backup's SSH key, the TLS key.
+  - **No older schemas:** schemas 1 and 2 belonged to the unreleased cameo-pi; there are no such
+    backups to restore.
 - **Restore maps people, and an admin confirms:**
   - **On the same installation:** areas are matched by each account's stable id.
   - **On a fresh installation:** names suggest who each area belongs to. An admin confirms each
@@ -659,19 +665,19 @@ UI split:
   - **On the same machine,** after a crash or power cut: drafts ([§7](#7-sessions)).
   - **Off the machine:** the last successful backup. The page shows when that was, and whether a
     backup is pending or failing. It never promises a fixed recovery point.
-- **One writer per backup folder,** as in cameo-pi.
-- **Migration from today's setup:** a cameo-pi library and backup, and CutCraft desktop projects
-  (`.cutcraft`), import into CutCraft-Web. Tested with authored fixtures: a restored or migrated
+- **One writer per backup folder.**
+- **Migration from today's setup:** CutCraft desktop projects (`.cutcraft`) import into
+  CutCraft-Web. There is no cameo-pi library or backup to migrate. Tested with authored fixtures: a restored or migrated
   server reopens, edits, prepares and cuts a project on the Simulated Cameo, not only lists it.
 
 ## 21. Packaging and installing
 
-- **cameo-pi 0.23.0's route, moved here:**
+- **Packages and releases:**
   - **The packages:** a `.deb` for arm64 and amd64, with its signed apt repository on this public
     repository's GitHub Pages.
   - **The install script.**
   - **The release workflow,** started by a version tag.
-- **Raspberry Pi 5:** an SD-card or SSD image from Raspberry Pi OS Lite, as cameo-pi's.
+- **Raspberry Pi 5:** an SD-card or SSD image from Raspberry Pi OS Lite.
 - **ZimaBoard and other x86 machines:** Debian with the package, or a container image.
   - **The container** needs the Cameo's USB device, the host network (for Bonjour) and ports 80 and
     443.
@@ -755,7 +761,7 @@ In the order the reviews recommended: contracts and risks first, layouts after.
    interactions and reference comparisons; no M5 start while required M4 capabilities remain gaps.
 5. **The compact layout,** complete: the same capabilities, the parity test passing.
 6. **MCP** at one address, with session parity.
-7. **Backups and migration** (schema 3, people mapping, importing today's library and projects).
+7. **Backups and migration** (schema 3, people mapping, importing CutCraft desktop projects).
 8. **Packaging, measured on the Pi 5:** packages for arm64 and amd64, the Pi 5 image, the
    container.
 9. **Acceptance** with the end user, the developer present for motion.
@@ -772,7 +778,9 @@ features deliberately removed before 1.0.5. No other missing reference feature i
 - A native phone app.
 - Samba or any network share (the developer, 2026-10-26).
 - A Cameo plugged into the person's own computer. The Cameo plugs into the server.
-- Shipping the CutCraft desktop app or cameo-pi again.
+- Shipping the CutCraft desktop app again.
+- Anything that only served cameo-pi: its web pages, its own cut flow, pairing the desktop app with
+  a Pi, catalog sync, and compatibility with its data or backups.
 
 ## 26. Revision history
 
