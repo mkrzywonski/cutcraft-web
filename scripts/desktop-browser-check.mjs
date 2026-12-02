@@ -158,7 +158,7 @@ await until(async()=>{const s=await state();return s.snapshot.ui.report?.pending
 const issueState=await state();
 await cdp('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:artifacts});
 await click('Menu File');await click('Download original design…');
-await until(async()=>{try{return (await fs.readFile(`${artifacts}/original.svg`)).equals(await fs.readFile(background));}catch{return false;}},'Original download matches uploaded bytes before resolving issues');
+await until(async()=>{try{return (await fs.readFile(`${artifacts}/08-background-rectangle.svg`)).equals(await fs.readFile(background));}catch{return false;}},'Original download matches uploaded bytes before resolving issues');
 if((await state()).snapshot.revision!==issueState.snapshot.revision)throw Error('Original download changed the project');
 console.log('PASS: original design downloads unchanged while preparation still has an issue');
 await click('Menu Help');await click('Problem report…');await click('Download problem report');

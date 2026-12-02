@@ -1710,7 +1710,7 @@ async fn an_ai_tool_works_through_mcp_with_a_key() {
     assert!(names.contains(&"design_original"));
     let (_, _, original) = call(&mcp_router, tool(89, "design_original", json!({}))).await;
     let source = &original["result"]["structuredContent"]["result"];
-    assert_eq!(source["filename"], "original.svg", "{original}");
+    assert_eq!(source["filename"], "star.svg", "{original}");
     let response = send_raw(
         &h.app,
         design(
@@ -1724,7 +1724,7 @@ async fn an_ai_tool_works_through_mcp_with_a_key() {
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
         response.headers()[header::CONTENT_DISPOSITION],
-        "attachment; filename=\"original.svg\""
+        "attachment; filename=\"star.svg\""
     );
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     use base64::Engine;

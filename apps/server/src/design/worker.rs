@@ -29,6 +29,19 @@ const KEPT_KEYS: usize = 1000;
 /// The person's one working project (spec §7), with the record of its changes.
 const DRAFT: &str = "drafts/session.json";
 
+// Embedded filenames are untrusted metadata and may use either path separator.
+fn source_basename(name: &str) -> Option<String> {
+    let base = name.rsplit(['/', '\\']).next()?.trim();
+    if base.is_empty() || base.starts_with('.') || base.chars().count() > 255 {
+        return None;
+    }
+    Some(
+        base.chars()
+            .map(|c| if c.is_control() { '_' } else { c })
+            .collect(),
+    )
+}
+
 /// A draft: the open project and the change records it contains, written together in one
 /// atomic file so they can never disagree after a crash (spec §7).
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -39,6 +52,8 @@ struct Draft {
     history: cutcraft_control::HistoryArchive,
     schema: u32,
     name: Option<String>,
+    #[serde(default)]
+    source_name: Option<String>,
     project: Option<ProjectFile>,
     /// Oldest first.
     keys: Vec<(CommandRequest, CommandReply)>,
@@ -122,6 +137,7 @@ pub struct Worker {
     /// The library revision the project was opened from or last saved as.
     saved: Option<SavedRef>,
     name: Option<String>,
+    source_name: Option<String>,
     /// Unscaled source bounds, cached only within this private worker.
     source_bounds: Option<(String, std::collections::BTreeMap<String, [f64; 4]>)>,
     /// The registry's read commands: only these may come without a revision.
@@ -351,6 +367,7 @@ impl Worker {
             unsaved: false,
             saved: None,
             name: None,
+            source_name: None,
             source_bounds: None,
         };
         worker.restore();
@@ -398,6 +415,15 @@ impl Worker {
                 if let Err(e) = self.controller.restore_history(draft.history) {
                     eprintln!("History could not be restored: {e}");
                 }
+                self.source_name = draft.source_name.or_else(|| {
+                    // Older drafts may retain an upload name as their project title.
+                    let name = draft.name.as_deref()?;
+                    let source = &draft.project.as_ref()?.source.file_name;
+                    let ext = Path::new(source).extension()?;
+                    (Path::new(name).extension() == Some(ext))
+                        .then(|| source_basename(name))
+                        .flatten()
+                });
                 self.name = draft.name;
                 self.unsaved = draft.unsaved;
                 self.saved = draft.saved;
@@ -450,6 +476,7 @@ impl Worker {
             history: self.controller.archive_history()?,
             schema: 2,
             name: self.name.clone(),
+            source_name: self.source_name.clone(),
             project: snapshot.design.as_ref().map(|open| {
                 ProjectFile::new(
                     open.project.clone(),
@@ -657,6 +684,7 @@ impl Worker {
                 self.unsaved = false;
                 self.saved = None;
                 self.name = None;
+                self.source_name = None;
             } else if after != before {
                 self.unsaved = true;
             }
@@ -754,11 +782,17 @@ impl Worker {
             OpenSource::Upload { .. } => "design.open",
             OpenSource::Project { .. } => "project.open",
         };
-        if command == "project.open" {
+        let source_name = if command == "project.open" {
             let file = ProjectFile::open(&path)?;
+            let name = source_basename(&file.source.file_name);
             path = self.area.join("drafts").join("opening.cutcraft");
             self.local_project(file)?.save(&path)?;
-        }
+            name
+        } else if let OpenSource::Upload { name, .. } = source {
+            source_basename(name)
+        } else {
+            None
+        };
         self.controller
             .execute(
                 Origin::User,
@@ -774,6 +808,7 @@ impl Worker {
             OpenSource::Upload { name, .. } => (name.clone(), None),
             OpenSource::Project { name, saved, .. } => (name.clone(), Some(saved.clone())),
         };
+        self.source_name = source_name;
         self.name = Some(name);
         self.saved = saved;
         self.unsaved = false;
@@ -845,6 +880,9 @@ impl Worker {
             cutcraft_control::APP_BUILD,
         );
         // Downloads and library files never disclose the worker's server-local source path.
+        if let Some(name) = &self.source_name {
+            project.source.file_name.clone_from(name);
+        }
         project.source.original_path = project.source.file_name.clone();
         let sheet = open
             .project
@@ -884,6 +922,7 @@ impl Worker {
             request.revision,
         ) {
             Ok(out) => {
+                self.source_name = source_basename(&name);
                 self.name = Some(name);
                 self.unsaved = true;
                 self.changed();
@@ -904,8 +943,10 @@ impl Worker {
                 .execute(Origin::User, "design.original", json!({}), None)
                 .map_err(|e| e.message)?;
             return Ok(WorkerReply::Original {
-                filename: output.value["filename"]
-                    .as_str()
+                filename: self
+                    .source_name
+                    .as_deref()
+                    .or_else(|| output.value["filename"].as_str())
                     .ok_or("Missing source filename.")?
                     .to_owned(),
                 data_base64: output.value["dataBase64"]
@@ -2147,18 +2188,24 @@ mod tests {
                 .unwrap(),
             original
         );
-        assert_eq!(filename, "original.svg");
+        assert_eq!(filename, "star.svg");
+        assert_eq!(file.source.file_name, filename);
         assert_eq!(
             worker.controller.snapshot().unwrap().revision,
             snapshot.revision
         );
         drop(worker);
         let mut recovered = Worker::new(dir.path(), &dir.path().join("lists")).unwrap();
-        let WorkerReply::Original { data_base64, .. } = recovered.answer(WorkerRequest::Download {
+        let WorkerReply::Original {
+            data_base64,
+            filename,
+        } = recovered.answer(WorkerRequest::Download {
             kind: "original".into(),
-        }) else {
+        })
+        else {
             panic!("original after restart")
         };
+        assert_eq!(filename, "star.svg");
         assert_eq!(
             base64::engine::general_purpose::STANDARD
                 .decode(data_base64)

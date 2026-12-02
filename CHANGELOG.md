@@ -4,6 +4,10 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.25.11 — 2026-12-01
+
+- Download original artwork under its source filename from the desktop or MCP. Preserve that name in saved projects and recovered drafts.
+
 ## 0.25.10 — 2026-12-01
 
 - Show an accepted Pause through the next safe checkpoint, keep Stop visible while motion settles, and acknowledge preparation, mat and Start requests in the cut panel.
