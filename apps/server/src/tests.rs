@@ -1754,6 +1754,12 @@ async fn an_ai_tool_works_through_mcp_with_a_key() {
     )
     .await;
     assert_eq!(replay, prepared["result"]["structuredContent"]["result"]);
+    assert!(names.contains(&"design_view"));
+    let view_args = json!({"screen":"overlay","key":"shared-view","incarnation":snapshot["incarnation"],"revision":snapshot["revision"]});
+    let (_, _, changed) = call(&mcp_router, tool(92, "design_view", view_args.clone())).await;
+    assert_ne!(changed["result"]["isError"], true, "{changed}");
+    let replay = post_design(&h.app,"/api/v1/design/command",json!({"id":"view.show","params":{"screen":"overlay"},"key":"shared-view","incarnation":view_args["incarnation"],"revision":view_args["revision"]}),None).await;
+    assert_eq!(replay, changed["result"]["structuredContent"]["result"]);
     let (_, _, cutters) = call(&mcp_router, tool(3, "cutters", json!({}))).await;
     assert_eq!(
         cutters["result"]["structuredContent"]["result"]["cutters"][0]["id"],

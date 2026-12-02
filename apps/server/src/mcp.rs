@@ -66,6 +66,15 @@ fn folder(description: &str) -> Value {
 
 const TOOLS: &[ToolSpec] = &[
     ToolSpec {
+        name: "design_view",
+        title: "Change design view",
+        description: "Change the shared design screen. Leaving Cut or Test Cut cancels your selected review while retaining loaded material. An active cut must finish or stop first.",
+        read_only: false,
+        destructive: false,
+        properties: || json!({"screen":s("side-by-side, overlay, mat, cut or test-cut"),"cutter":s("Reviewed cutter id"),"job_id":s("Reviewed cut copy id"),"incarnation":s("From design_status"),"revision":i("Current session revision"),"key":s("Unique retry key")}),
+        required: &["screen", "incarnation", "revision", "key"],
+    },
+    ToolSpec {
         name: "design_original",
         title: "Download the original design",
         description: "The unchanged source bytes of your current design session, base64 with a safe filename. Works before Make cut-ready is resolved, and reads the opened snapshot even if its file changed. The shared design.original command; no project edit or cutter motion.",
@@ -524,6 +533,29 @@ impl Tools {
     }
 
     pub(crate) async fn invoke(&self, name: &str, args: Value, caller: Caller) -> Out {
+        if name == "design_view" {
+            let mut params = json!({"screen":text(&args,"screen")?});
+            for field in ["cutter", "job_id"] {
+                if let Some(value) = args.get(field) {
+                    params[field] = value.clone();
+                }
+            }
+            let request = cutcraft_web_protocol::CommandRequest {
+                id: "view.show".into(),
+                params,
+                key: text(&args, "key")?.into(),
+                incarnation: text(&args, "incarnation")?.into(),
+                revision: args["revision"].as_u64(),
+            };
+            return match crate::design::show_view(self.app.clone(), caller, request).await? {
+                cutcraft_web_protocol::CommandReply::Applied { revision, value } => {
+                    Ok(json!({"answer":"applied","revision":revision,"value":value}))
+                }
+                cutcraft_web_protocol::CommandReply::Refused { code, message } => {
+                    Err(ApiError::new(409, &code, message))
+                }
+            };
+        }
         if matches!(
             name,
             "design_status" | "design_cut_copy" | "preparation_cancel" | "design_original"

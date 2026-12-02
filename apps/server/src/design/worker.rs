@@ -650,7 +650,9 @@ impl Worker {
                 "This change didn't say which version of the project it was made on.",
             );
         }
-        let params = if c.params.is_null() {
+        let params = if c.id == "view.show" {
+            json!({"screen":c.params["screen"]})
+        } else if c.params.is_null() {
             json!({})
         } else {
             c.params.clone()

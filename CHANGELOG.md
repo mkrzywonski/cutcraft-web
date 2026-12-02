@@ -4,6 +4,10 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.25.12 — 2026-12-01
+
+- Leaving a cut review uses one shared design action from the browser and MCP. A different queue entry no longer invalidates Exit, and the service checks ownership and motion before changing screens.
+
 ## 0.25.11 — 2026-12-01
 
 - Download original artwork under its source filename from the desktop or MCP. Preserve that name in saved projects and recovered drafts.

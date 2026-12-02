@@ -443,6 +443,61 @@ impl Service {
         Ok(answer)
     }
 
+    /// Exit an owned review under the same cutter lock used by Start. Queue changes
+    /// elsewhere need not invalidate the person's navigation.
+    pub fn leave_review(
+        &self,
+        selected: Option<&str>,
+        job: Option<&str>,
+        actor: &Actor,
+        key: &str,
+    ) -> Result<()> {
+        let _revisions = self.revisions.lock().unwrap_or_else(|p| p.into_inner());
+        let entries: Vec<_> = match selected {
+            Some(id) => vec![self.cutter(id)?],
+            None => self.cutters.iter().collect(),
+        };
+        let mut targets = Vec::new();
+        for entry in entries {
+            let view = lock(&entry.shared).view();
+            if let Some(turn) = view.turn.filter(|t| t.actor.principal == actor.principal) {
+                if view.execution.is_some() {
+                    return Err(Refusal::StopFirst.into());
+                }
+                if !turn.review_cancelled && job.is_none_or(|id| id == turn.job.job_id) {
+                    targets.push((entry, turn.id));
+                }
+            }
+            for queued in view.queue {
+                if queued.actor.principal == actor.principal
+                    && job.is_none_or(|id| id == queued.job.job_id)
+                {
+                    targets.push((entry, queued.turn));
+                }
+            }
+        }
+        if targets.len() > 1 {
+            return Err(ApiError::bad_request(
+                "Choose the reviewed cutter and cut copy before leaving.",
+            ));
+        }
+        if let Some((entry, turn)) = targets.pop() {
+            let mut cutter = lock(&entry.shared);
+            let request = cameo_pi_core::cutter::CancelReview {
+                boot: cutter.boot().into(),
+                turn,
+                action_epoch: cutter.action_epoch(),
+            };
+            cutter.cancel_review(&request, actor, key)?;
+            drop(cutter);
+            self.persist_queue(&entry.id)?;
+        } else if let Some(id) = selected {
+            // Retry a previous in-memory cancellation whose persistence failed.
+            self.persist_queue(id)?;
+        }
+        Ok(())
+    }
+
     /// Update an owned idle cut copy without forgetting occupied material. Never starts motion.
     pub fn replace_cut(
         &self,

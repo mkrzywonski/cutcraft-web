@@ -1103,6 +1103,74 @@ pub async fn snapshot(
     Ok(Json(session_status(&app, &p).await?).into_response())
 }
 
+/// Browser and MCP view changes share revision checks and cancellation of an owned cut review.
+pub(crate) async fn show_view(
+    app: App,
+    caller: Caller,
+    body: CommandRequest,
+) -> Result<CommandReply, ApiError> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct ViewRequest {
+        screen: cutcraft_control::Screen,
+        cutter: Option<String>,
+        job_id: Option<String>,
+    }
+    let params: ViewRequest = serde_json::from_value(body.params.clone())
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let p = caller
+        .principal()
+        .ok_or_else(|| ApiError::new(401, "login", "Sign in first."))?;
+    if body.key.is_empty() || body.key.len() > 256 {
+        return Err(ApiError::bad_request("Give the view change a request key."));
+    }
+    tokio::spawn(async move {
+        let session = app.design.session(&p)?;
+        let _operation = session.operations.lock().await;
+        if let Some(reply) = replay(&app, &p, &body).await? {
+            return Ok(reply);
+        }
+        let current = session_status(&app, &p).await?;
+        if current.incarnation != body.incarnation || body.revision != Some(current.revision) {
+            return Ok(CommandReply::Refused {
+                code: if current.incarnation != body.incarnation {
+                    codes::STALE_INCARNATION
+                } else {
+                    codes::STALE_REVISION
+                }
+                .into(),
+                message: "The design changed. Refresh before changing views.".into(),
+            });
+        }
+        if matches!(current.ui.screen.as_str(), "cut" | "test-cut")
+            && !params.screen.is_cut_screen()
+        {
+            let service = app.service.clone();
+            let key = format!("exit:{}:{}", p.id, body.key);
+            tokio::task::spawn_blocking(move || {
+                service.leave_review(
+                    params.cutter.as_deref(),
+                    params.job_id.as_deref(),
+                    &caller.actor,
+                    &key,
+                )
+            })
+            .await
+            .map_err(storage)??;
+        }
+        let WorkerReply::Command(reply) = app.design.ask(&p, WorkerRequest::Command(body)).await?
+        else {
+            return Err(unexpected());
+        };
+        if matches!(reply, CommandReply::Applied { .. }) {
+            app.design.publish(&p).await;
+        }
+        Ok(reply)
+    })
+    .await
+    .map_err(storage)?
+}
+
 pub async fn command(
     State(app): State<App>,
     axum::Extension(caller): axum::Extension<Caller>,
@@ -1111,6 +1179,9 @@ pub async fn command(
     Json(body): Json<CommandRequest>,
 ) -> Result<Response, ApiError> {
     let p = who(&caller, &headers, &uri)?;
+    if body.id == "view.show" {
+        return Ok(Json(show_view(app, caller, body).await?).into_response());
+    }
     if body.id == "cut.copy" {
         if body.params != serde_json::json!({})
             && body.params != serde_json::json!({"test":true})
