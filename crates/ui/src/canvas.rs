@@ -225,7 +225,16 @@ impl Desktop {
                     let response = ui.selectable_value(&mut self.target, target.into(), target);
                     self.record(&format!("Move {target}"), &response);
                 }
-                ui.weak("Top edge enters cutter ↑");
+                ui.weak("↑ Top edge goes in first");
+            });
+        }
+        if self.screen() == "mat" {
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(Color32::from_rgb(220, 0, 160), "━ Cut lines");
+                if self.canvas_sheet()["weeding_box"] == true {
+                    ui.label("Weeding box around the artwork");
+                }
+                ui.label("Grid border · cutting area");
             });
         }
         let available = ui.available_size().max(Vec2::splat(50.));
@@ -320,7 +329,12 @@ impl Desktop {
                 Vec2::new(pane_width, rect.height()),
             )
             .shrink(22.);
-            scale = ((area.width() - 20.) / (bounds[2] - bounds[0]).max(1.) as f32)
+            let fit_width = if self.screen() == "overlay" {
+                rect.width() * 0.5 - 44.
+            } else {
+                area.width()
+            };
+            scale = ((fit_width - 20.) / (bounds[2] - bounds[0]).max(1.) as f32)
                 .min((area.height() - 30.) / (bounds[3] - bounds[1]).max(1.) as f32)
                 * if mat { 1. } else { self.zoom };
             let origin = area.center()

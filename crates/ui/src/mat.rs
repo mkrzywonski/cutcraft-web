@@ -145,7 +145,15 @@ pub(crate) fn draw_orientation(
     painter.circle_filled(start, 4., ink);
     painter.circle_stroke(start, 4., egui::Stroke::new(1.5, egui::Color32::WHITE));
     painter.text(
-        start + egui::vec2(7., 7.),
+        start
+            + egui::vec2(
+                7.,
+                if (start.y - top.y - 26.).abs() < 20. {
+                    46.
+                } else {
+                    7.
+                },
+            ),
         egui::Align2::LEFT_TOP,
         "Start corner",
         egui::FontId::proportional(11.),

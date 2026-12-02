@@ -120,6 +120,16 @@ await until(async()=>!(await state()).snapshot.design && !(await state()).pendin
 console.log('PASS: missing-font upload and reprepare, project font listing, exact download, replacement, removal and saved letter shapes');
 const doc=await cdp('DOM.getDocument');
 const input=await cdp('DOM.querySelector',{nodeId:doc.root.nodeId,selector:'#file'});
+// Display the first PDF page while the actual page decision remains pending.
+const twoPages=fileURLToPath(new URL('../examples/issues/16-two-pages.pdf',import.meta.url));
+await cdp('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[twoPages]});
+await until(async()=>{const s=await state();return !s.pending && s.snapshot.ui.report?.pending?.some(q=>q.decision==='page') && s.picture && s.picture_id===s.snapshot.design?.art?.id;},'First PDF page rendered before answering');
+for(const [digit,screen] of [[2,'overlay'],[3,'mat'],[1,'side-by-side']]){
+ await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:String(digit),code:'Digit'+digit,modifiers:2,windowsVirtualKeyCode:48+digit});
+ await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:String(digit),code:'Digit'+digit,modifiers:2,windowsVirtualKeyCode:48+digit});
+ await until(async()=>{const s=await state();return !s.pending && s.snapshot.ui.screen===screen;},'Keyboard selects '+screen);
+}
+console.log('PASS: unresolved PDF shows its first page and keyboard shortcuts reach all three views');
 // A tall authored source must include both its top circle and bottom marker without stretching.
 const tallDesign=`${artifacts}/tall-artwork.svg`;
 await fs.writeFile(tallDesign,'<svg xmlns="http://www.w3.org/2000/svg" width="70mm" height="112mm" viewBox="0 0 70 112"><circle cx="35" cy="20" r="12" fill="#008844"/><path d="M10 100H60V107H10Z" fill="#223344"/></svg>');

@@ -254,6 +254,27 @@ impl Desktop {
             ..Default::default()
         });
     }
+    fn cancel_preparation_button(&mut self, ui: &mut Ui) {
+        if let Some(key) = self.remote.snapshot.busy_key.clone()
+            && self.named_button(
+                ui,
+                if self.remote.cancelling {
+                    "Cancelling…"
+                } else {
+                    "Cancel preparation"
+                },
+                "Cancel preparation",
+                self.remote.connected && !self.remote.cancelling,
+            )
+        {
+            self.send(
+                "cancel-preparation",
+                json!({
+                    "key":key, "incarnation":self.remote.snapshot.incarnation
+                }),
+            );
+        }
+    }
     pub fn frame(&mut self, root: &mut Ui) {
         let ctx = root.ctx().clone();
         self.sync_presentation_identity();
@@ -328,19 +349,8 @@ impl Desktop {
                             .unwrap_or("Applying change…"),
                     );
                 }
-                if let Some(key) = self.remote.snapshot.busy_key.clone()
-                    && self.button(
-                        ui,
-                        "Cancel preparation",
-                        self.remote.connected && !self.remote.cancelling,
-                    )
-                {
-                    self.send(
-                        "cancel-preparation",
-                        json!({
-                            "key":key, "incarnation":self.remote.snapshot.incarnation
-                        }),
-                    );
+                if self.dialog.is_none() {
+                    self.cancel_preparation_button(ui);
                 }
                 if !self.remote.message.is_empty() {
                     ui.label(&self.remote.message);

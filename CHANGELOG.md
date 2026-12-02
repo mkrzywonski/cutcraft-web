@@ -4,6 +4,10 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.25.14 — 2026-12-02
+
+- Preview the first PDF page while the page choice is pending. Match the comparison views’ fit scale, name row colours and highlight the toolbar Stop control.
+
 ## 0.25.13 — 2026-12-01
 
 - Keep the stopped execution’s frozen plan available for inspection, and label material and mat in Cut Preview. Draw comparison cut lines on white and expand the mat library cards.

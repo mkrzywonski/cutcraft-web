@@ -17,13 +17,6 @@ impl Desktop {
     pub fn panel(&mut self, ui: &mut Ui) {
         // A folded or scrolled-away row must never leave an excluded contour visible.
         self.peek.clear();
-        ui.horizontal(|ui| {
-            ui.strong(if self.ready() {
-                "Ready to cut"
-            } else {
-                "Review the design"
-            });
-        });
         let before = self.cutter.clone();
         ui.add_enabled_ui(!self.cut_busy(), |ui| {
             egui::ComboBox::from_id_salt("selected-cutter")
@@ -45,6 +38,17 @@ impl Desktop {
         });
         if self.cutter != before {
             self.send("select-cutter", json!({"cutter":self.cutter}));
+        }
+        if let Some(design) = self.remote.snapshot.design.as_ref() {
+            if self.ready() {
+                ui.strong("Ready to cut");
+            } else {
+                ui.colored_label(
+                    ui.visuals().error_fg_color,
+                    format!("{} issue(s) to resolve before cutting", design.issues),
+                );
+            }
+            ui.label(&design.name);
         }
         ui.separator();
         let mut groups: Vec<String> = list(&self.remote.snapshot.ui.panel["order"])
@@ -104,6 +108,18 @@ impl Desktop {
                     format!("{issues} to resolve")
                 }
             )
+        } else if group == "Info" {
+            let data = &self.remote.snapshot.ui;
+            let notes = list(&data.report["changes"])
+                .iter()
+                .filter(|change| resolved_title(change).is_none())
+                .count()
+                + list(&data.report["diagnostics"])
+                    .into_iter()
+                    .chain(list(&data.plan["diagnostics"]))
+                    .filter(|item| item["severity"] != "blocking")
+                    .count();
+            format!("Info · {notes}")
         } else {
             group.into()
         };
@@ -372,7 +388,7 @@ impl Desktop {
                                 egui::StrokeKind::Inside,
                             );
                         }
-                        let inspect=ui.selectable_label(false,text(&row["label"]));
+                        let inspect=ui.selectable_label(false,crate::chrome::friendly(text(&row["label"])));
                         self.record(&format!("Inspect {}",text(&row["label"])),&inspect);
                         if inspect.clicked(){inspect.request_focus();}
                         let focused=inspect.has_focus();

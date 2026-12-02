@@ -14,6 +14,7 @@ impl Desktop {
                 ui.set_width(620_f32.min(ctx.content_rect().width()-60.));
                 if matches!(d.kind.as_str(), "materials"|"mats"|"material-edit"|"mat-edit"|"fonts"|"library"|"uploads") { ui.set_height((ctx.content_rect().height()-100.).clamp(200.,760.)); }
                 ui.horizontal(|ui| {ui.heading(&d.title);ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{let close=ui.add(egui::Button::new("×")).on_hover_text("Close dialog");self.record("Close dialog",&close);if close.clicked(){open=false;}});});
+                if self.remote.snapshot.busy_key.is_some(){ui.horizontal(|ui|{ui.spinner();ui.label(self.remote.snapshot.busy.as_deref().unwrap_or("Preparing…"));self.cancel_preparation_button(ui);});}
                 if self.cut_busy(){
                     ui.horizontal(|ui|{ui.strong("Cutter active");if self.button(ui,"Stop now",true){self.send("cutter",json!({"id":self.cutter,"action":"stop"}));}});
                 }
@@ -333,15 +334,13 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
     }
     fn editor(&mut self, ui: &mut Ui, d: &mut Dialog) {
         let material = d.kind == "material-edit";
-        ui.label("Name");
+        let label = ui.label("Name");
         let mut name = text(&d.value["name"]).to_owned();
-        let response = ui.text_edit_singleline(&mut name);
+        let response = ui.text_edit_singleline(&mut name).labelled_by(label.id);
         self.record("Preset name", &response);
         if response.changed() {
             d.value["name"] = json!(name);
         }
-        let default = ui.checkbox(&mut d.default_preset, "Default for new designs");
-        self.record("Default for new designs", &default);
         let inches = self.remote.snapshot.ui.units == "inches";
         if material {
             ui.strong("Cut settings");
@@ -368,8 +367,8 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                 }
             });
             for (key, label) in [
-                ("mirror", "Mirrored"),
-                ("roll", "Suitable for roll cutting"),
+                ("mirror", "Mirror by default (iron-on, shiny side down)"),
+                ("roll", "Can be cut from a roll"),
             ] {
                 let mut v = d.value[key] == true;
                 if ui.checkbox(&mut v, label).changed() {
@@ -498,6 +497,8 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                 d.value["approximate"] = json!(approximate);
             }
         }
+        let default = ui.checkbox(&mut d.default_preset, "Default for new designs");
+        self.record("Default for new designs", &default);
         ui.separator();
         ui.horizontal(|ui| {
             if self.named_button(
@@ -524,7 +525,7 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                     params,
                 );
             }
-            if self.button(ui, "Cancel edit", true) {
+            if self.named_button(ui, "Cancel", "Cancel edit", true) {
                 self.open_dialog(
                     if material { "materials" } else { "mats" },
                     if material { "Materials" } else { "Mats" },
@@ -534,15 +535,19 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
     }
 }
 fn string_field(ui: &mut Ui, label: &str, v: &mut Value) {
-    ui.label(label);
+    let caption = ui.label(label);
     let mut s = text(v).to_owned();
-    if ui.text_edit_singleline(&mut s).changed() {
+    if ui
+        .text_edit_singleline(&mut s)
+        .labelled_by(caption.id)
+        .changed()
+    {
         *v = json!(s);
     }
 }
 fn numeric_field(ui: &mut Ui, label: &str, v: &mut Value, min: f64, max: f64, integer: bool) {
     ui.horizontal(|ui| {
-        ui.label(label);
+        let caption = ui.label(label);
         let mut n = number(v);
         if ui
             .add(
@@ -550,6 +555,7 @@ fn numeric_field(ui: &mut Ui, label: &str, v: &mut Value, min: f64, max: f64, in
                     .range(min..=max)
                     .speed(if integer { 1. } else { 0.1 }),
             )
+            .labelled_by(caption.id)
             .changed()
         {
             *v = if integer { json!(n as u64) } else { json!(n) };
@@ -586,7 +592,7 @@ fn draft_length(ui: &mut Ui, label: &str, value: &mut Value, min: f64, max: f64,
     let factor = if inches { 25.4 } else { 1. };
     let mut n = number(value) / factor;
     ui.horizontal(|ui| {
-        ui.label(label);
+        let caption = ui.label(label);
         if ui
             .add(
                 egui::DragValue::new(&mut n)
@@ -597,6 +603,7 @@ fn draft_length(ui: &mut Ui, label: &str, value: &mut Value, min: f64, max: f64,
                         crate::panels::parse_length(s, inches).map(|mm| mm / factor)
                     }),
             )
+            .labelled_by(caption.id)
             .changed()
         {
             *value = json!(n * factor);

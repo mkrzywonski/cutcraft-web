@@ -521,7 +521,7 @@ impl Sessions {
                     tokio::time::sleep(Duration::from_millis(25)).await;
                 }
             }
-            set_phase(&session,match &request { WorkerRequest::Open(_)=>Some("Opening and making cut-ready…"),WorkerRequest::Picture(_)=>Some("Rendering preview…"),WorkerRequest::Command(_)|WorkerRequest::Export=>Some("Preparing…"),_=>None });
+            set_phase(&session,match &request { WorkerRequest::Open(_)=>Some("Opening and making cut-ready…"),WorkerRequest::Picture(_)=>None,WorkerRequest::Command(_)|WorkerRequest::Export=>Some("Preparing…"),_=>None });
             *session.current_key.lock().unwrap_or_else(|p|p.into_inner())=key.clone();
             let worker=link.as_mut().expect("just started");
             let obsolete=key.as_ref().is_some_and(|key|session.cancelled.lock().unwrap_or_else(|p|p.into_inner()).contains(key));

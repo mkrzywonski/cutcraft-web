@@ -149,6 +149,7 @@ for (const fixture of manifest.fixtures) {
     await until(async () => { const s = (await state()).snapshot; return s.design && (s.incarnation !== before.incarnation || s.revision !== before.revision) && s.design.name.includes(stem.slice(0, 12)); }, 'Open ' + file, 60000);
     await settled();
     const opened = await state();
+    if(file==='16-two-pages.pdf' && !opened.snapshot.design?.art)finding('open','Missing first page preview before choosing a page');
     if (opened.message) finding('open', `message shown: ${opened.message}`);
     const initial = summary(opened.snapshot.ui.report);
     result.initial = initial;

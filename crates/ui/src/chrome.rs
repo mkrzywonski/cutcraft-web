@@ -74,7 +74,9 @@ impl egui::Widget for Tool<'_> {
             )
         });
         let visuals = ui.style().interact_selectable(&response, self.selected);
-        if self.selected
+        let stop = matches!(self.icon, Icon::Stop) && ui.is_enabled();
+        if stop
+            || self.selected
             || response.hovered()
             || response.has_focus()
             || response.is_pointer_button_down_on()
@@ -82,14 +84,18 @@ impl egui::Widget for Tool<'_> {
             ui.painter().rect_filled(
                 rect.shrink(1.0),
                 5.0,
-                if self.selected {
+                if stop {
+                    Color32::from_rgb(166, 36, 39)
+                } else if self.selected {
                     ACCENT.gamma_multiply(0.38)
                 } else {
                     visuals.bg_fill
                 },
             );
         }
-        let color = if ui.is_enabled() && self.selected {
+        let color = if stop {
+            Color32::WHITE
+        } else if ui.is_enabled() && self.selected {
             if ui.visuals().dark_mode {
                 Color32::from_rgb(140, 235, 222)
             } else {
@@ -606,4 +612,50 @@ pub fn dialog_frame(ctx: &egui::Context) -> egui::Frame {
 /// Header bounds used by the desktop interaction harness.
 pub fn panel_header_rect(ui: &Ui, group: &str) -> Option<Rect> {
     ui.data(|data| data.get_temp(egui::Id::new(("panel-header", group))))
+}
+
+/// A plain name for a colour, the nearest of a short list: what she calls it, not a match.
+pub fn colour_name(hex: &str) -> &'static str {
+    const NAMES: &[(&str, [i32; 3])] = &[
+        ("Black", [0, 0, 0]),
+        ("White", [255, 255, 255]),
+        ("Grey", [128, 128, 128]),
+        ("Silver", [192, 192, 192]),
+        ("Red", [200, 30, 30]),
+        ("Dark red", [120, 10, 20]),
+        ("Orange", [240, 130, 20]),
+        ("Gold", [220, 170, 30]),
+        ("Yellow", [250, 230, 40]),
+        ("Green", [30, 150, 50]),
+        ("Dark green", [20, 80, 40]),
+        ("Teal", [20, 140, 140]),
+        ("Light blue", [110, 180, 240]),
+        ("Blue", [30, 80, 200]),
+        ("Navy", [20, 30, 90]),
+        ("Purple", [120, 50, 160]),
+        ("Pink", [240, 120, 180]),
+        ("Brown", [120, 70, 30]),
+        ("Tan", [210, 180, 140]),
+    ];
+    let hex = hex.trim_start_matches('#');
+    let byte = |i: usize| {
+        hex.get(i..i + 2)
+            .and_then(|h| i32::from_str_radix(h, 16).ok())
+            .unwrap_or(0)
+    };
+    let rgb = [byte(0), byte(2), byte(4)];
+    NAMES
+        .iter()
+        .min_by_key(|(_, c)| (0..3).map(|i| (c[i] - rgb[i]).pow(2)).sum::<i32>())
+        .map_or("Colour", |(name, _)| name)
+}
+
+/// A row or sheet label with a plain colour name in front of a bare hex code.
+pub fn friendly(label: &str) -> String {
+    let hex = label.split_whitespace().next().unwrap_or("");
+    if hex.starts_with('#') && hex.len() == 7 {
+        format!("{} {label}", colour_name(hex))
+    } else {
+        label.to_owned()
+    }
 }

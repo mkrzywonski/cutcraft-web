@@ -1417,7 +1417,14 @@ fn art_view(open: &cutcraft_control::OpenDesign, incarnation: &str) -> Option<Ar
                 ]
             })
         }
-        None => lines?,
+        // Before the page decision, SourceView displays the first artboard. It
+        // has physical bounds even though preparation has produced no cut lines.
+        None => lines.or_else(|| {
+            let page = open.inspection["pages"].as_array()?.first()?;
+            let w = page["width_mm"].as_f64()? * scale;
+            let h = page["height_mm"].as_f64()? * scale;
+            (w.is_finite() && h.is_finite() && w > 0. && h > 0.).then_some([0., 0., w, h])
+        })?,
     };
     let source = &project.prepared.source_sha256;
     Some(ArtView {
@@ -1483,6 +1490,43 @@ mod tests {
         let after = snapshot(&mut restored);
         assert!(after.ui.dark);
         assert_eq!(after.ui.panel["open"]["Material"], false);
+    }
+
+    #[test]
+    fn unresolved_pdf_renders_its_first_page_without_choosing_it() {
+        let dir = area();
+        std::fs::write(
+            dir.path().join("designs/two.pdf"),
+            include_bytes!("../../../../examples/issues/16-two-pages.pdf"),
+        )
+        .unwrap();
+        let mut worker = Worker::new(dir.path(), &dir.path().join("lists")).unwrap();
+        worker
+            .replace(&OpenSource::Upload {
+                file: "two.pdf".into(),
+                name: "two.pdf".into(),
+            })
+            .unwrap();
+        let before = worker.snapshot().unwrap();
+        let design = before.design.as_ref().unwrap();
+        assert!(!design.cut_ready);
+        let art = design.art.as_ref().expect("first page preview");
+        let png = worker
+            .picture(&PictureRequest {
+                art: art.id.clone(),
+                region: art.bounds.map(|v| v / art.scale),
+                zoom_step: 0,
+                width: 160,
+                height: 120,
+            })
+            .unwrap();
+        let pixels = image::load_from_memory(&png).unwrap().to_rgba8();
+        assert!(
+            pixels
+                .pixels()
+                .any(|p| p[3] > 0 && p.0[0..3].iter().any(|c| *c < 200))
+        );
+        assert_eq!(before, worker.snapshot().unwrap());
     }
 
     #[test]
@@ -1593,7 +1637,11 @@ mod tests {
         let after = snapshot(&mut w).design.unwrap();
         assert!(!before.opened_source_sha256.is_empty());
         assert_eq!(after.opened_source_sha256, before.opened_source_sha256);
-        assert!(before.art.is_none(), "no page was selected initially");
+        assert_ne!(
+            before.art.unwrap().id,
+            after.art.as_ref().unwrap().id,
+            "choosing a page supersedes the initial display-only preview"
+        );
         let first_art = after.art.unwrap().id;
         let current = snapshot(&mut w);
         let result = w.answer(WorkerRequest::Command(CommandRequest {
