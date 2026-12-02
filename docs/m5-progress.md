@@ -1,0 +1,67 @@
+# M5 progress: one egui app on every screen
+
+Claude builds M5 on `claude/m5` (developer, 2026-12-01). It starts from the final M4 commit `20e7515`.
+
+## Decisions
+
+- **#189:** the phone layout is an arrangement of the existing egui app. It is not a separate JavaScript front end.
+- **#215:** the window's size chooses the arrangement: phone below 600 CSS px wide or 480 tall, desktop otherwise. There is no pointer test, it switches live, and a 20 px margin stops flicker.
+- **#216:** discard the cameo-pi UI and use egui for every screen. The `/station` pages are rebuilt in egui and then removed, together with cameo-pi's separate cut flow. The server's HTTP and MCP actions stay; only the UI moves.
+- **#202:** touch and Apple Pencil acceptance, including the desktop layout on iPad, belong to M5.
+
+## Done
+
+- **0.26.0:** the phone arrangement on top of M4.
+  - One full-screen view at a time (Artwork, Cut lines, Overlay, Preview, Controls), with thumb-sized tabs.
+  - Menu holds the desktop menus. A large red Stop shows while a cut runs.
+  - Tapping a field opens the iOS keyboard.
+- **0.26.1:** the window-size rule (#215). `/` always opens the workspace.
+
+## What `/station` does today, and its egui home
+
+Every item below must be reachable in egui from both arrangements before `/station` is removed. The endpoints are the server's existing ones.
+
+| `/station` today | Endpoints | egui screen |
+|---|---|---|
+| **Library:** folders with a breadcrumb, search all jobs, sort (newest, name, times cut), new/rename/move/delete folder (empty only), open a job | `library`, `library/folders`, `…/rename`, `…/move`, `library/search` | **Library** screen. It replaces and extends "Open from library…". |
+| **Job page:** thumbnail, name and notes, versions/history with thumbnails, move to another folder, delete, download (project, original, cut lines SVG) | `jobs/:id`, `jobs/:id/move`, `jobs/:id/revisions/:r(/thumb, /geometry)` | **Library** item details |
+| **Recently deleted:** 30 days, thumbnails, restore, delete permanently | `deleted`, `deleted/:id(/restore, /thumb)` | **Library**, Recently deleted |
+| **Cutters:** each cutter's status, queue (up next), last cut, history, practice virtual mat, "Done with this cutter" | `state`, `cutters/:id/queue`, `cutters/:id/*`, `events` | **Cutters** screen. Cut history already exists in egui. |
+| **cameo-pi's own cut flow:** Adjust (size and place, material, weeding), load the material, "Mat loaded: check, then cut", start | `jobs/:id/adjust(/preview)`, `cutters/:id/start` | **Removed.** Cutting happens only in the egui Cut and Test Cut screens. A queued job opens in the workspace. |
+| **Account:** log in, log out, change password | `login`, `logout`, `me`, `me/password` | Already in egui (login and change password), plus a **Settings → Account** page |
+| **First-run setup:** "Add the first user", keep keys | `users/first` | egui first-run screen |
+| **Users (admin):** add, reset password, make admin/user, remove | `users`, `users/:id` | **Settings → Users** |
+| **Backups (admin):** status, destination (SFTP to Linux, Mac, Windows or NAS), identity key, encryption, test, run, restore and apply | `backup`, `backup/*` | **Settings → Backups** |
+| **AI tools:** named keys (make, copy once, remove), programs asking to connect (allow or deny, with a code check), approved programs | `keys`, `keys/:id`, `pair/waiting`, `pair/decide` | **Settings → AI tools.** The desktop's "AI connection…" help stays. |
+| **This device's name, About** | `me`, `state` | **Settings → General** |
+| **Catalog sync** (CutCraft desktop's material catalog) | `catalog` | Not a UI item. Check whether anything still needs it before removing. |
+
+## Plan, in order
+
+1. **Phone screens fit:**
+   - landscape Preview (the mat collapses at 844 × 390);
+   - the top bar and tabs at 360 px;
+   - dialogs and editors at phone width;
+   - the panel's cutter picker shows names.
+2. **Settings in egui:** Account, Users, Backups, AI tools and General, plus first-run setup. Menu → Account opens it on both arrangements.
+3. **Library in egui:**
+   - folders, search, sort and item actions;
+   - versions with thumbnails;
+   - Recently deleted.
+4. **Cutters in egui:** status, queue, last cut, history and the practice mat for every cutter. A queued job opens in the workspace.
+5. **Remove `/station`:**
+   - delete `app.js`, `app.css` and `index.html` and the route;
+   - delete the endpoints used only by cameo-pi's cut flow, once nothing else uses them;
+   - remove user-visible "cameo-pi" text.
+6. **Touch and Pencil** (#202):
+   - drag on the mat, pinch and pan for inspection;
+   - row inspection without hover;
+   - the desktop arrangement on iPad.
+7. **Parity and acceptance:**
+   - every user-facing registry command is reachable from both arrangements (spec §9.3 parity test);
+   - mobile-design MP01–MP14 in Chromium;
+   - Safari/iOS and real-device checks with the developer.
+
+## Testing notes
+
+- **Chromium emulation with `deviceScaleFactor` above 1** reports `devicePixelContentBoxSize` in CSS pixels, so egui lays out at half the real width and everything looks twice as big. Test layouts at scale factor 1. Real devices report it correctly.

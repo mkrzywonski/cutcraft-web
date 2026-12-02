@@ -35,7 +35,7 @@ CutCraft-Web is the one product: [CutCraft](https://github.com/mkrzywonski/cutcr
 server with the Silhouette Cameo plugged in does everything both did. People use it from a browser on
 whatever device is at hand, with the same capabilities on each:
 - **On a computer or a large tablet:** the desktop layout, following CutCraft's UI.
-- **On a phone:** the compact layout, its own UI, based on cameo-pi's.
+- **On a phone:** the compact layout, the same egui app arranged for a phone.
 
 **Why:** a desktop app has to be packaged, signed and supported on every platform. On macOS that
 means a universal `.app` and Gatekeeper. On Windows it also means a USB driver for the Cameo. A
@@ -61,7 +61,7 @@ From the developer, 2026-10-26:
 3. **Two layouts, chosen by screen size, with the same capabilities**
    ([§9](#9-two-layouts-same-capabilities)).
    - **The desktop layout follows CutCraft.**
-   - **The compact layout** is the phone's own UI, based on cameo-pi's.
+   - **The compact layout** is the same egui app arranged for a phone.
    - **Same capabilities:** anything that can be done on a computer can be done on a phone.
 4. **"Project"** is the word for a library item, everywhere.
 5. **Settings per project and per person, as appropriate** ([§8](#8-settings)). For example, the
@@ -178,7 +178,7 @@ AI tool ─────────── MCP ───────────�
 | `cameo-pi-core` | cameo-pi | The library, the cutter workers, validation, the library backup. |
 | `cutcraft-web-protocol` (new) | — | The browser-safe contract ([§13](#13-between-browser-and-server)). Builds for wasm. |
 | `cutcraft-ui` (new) | CutCraft's desktop app | The desktop layout's egui code, behind the protocol. Builds for wasm. |
-| `cutcraft-web` (new) | cameo-pi's server and new code | The program: front, cutter service, workers, MCP, the compact layout's HTML. |
+| `cutcraft-web` (new) | cameo-pi's server and new code | The program: front, cutter service, workers, MCP, and the web assets for the egui app. |
 
 VectorCraft stays an external dependency, pinned to a full commit, as CutCraft pins it now.
 
@@ -326,26 +326,32 @@ Each setting lives where it belongs:
 
 ### 9.3 Compact layout: the phone's own UI
 
-The [M5 mobile design guide](mobile-design.md) proposes the detailed phone presentation and
-acceptance scenarios for this section.
+**One egui app on every screen** (developer decisions #189 and #216):
+- **The compact layout** is the desktop's own egui app, arranged for a small window. It shows one
+  full-screen view at a time, chosen with thumb-sized tabs. The desktop's menus sit behind Menu,
+  and a large Stop is always visible while a cut runs. The window's size chooses the
+  arrangement ([§9.1](#91-choosing-the-layout)).
+- **No separate phone pages.** cameo-pi's HTML pages (`/station`) are retired, together with their
+  own cut flow. Library management, cutters and queue, and settings (account, users, backups, AI
+  tools) become egui screens used by both layouts.
+- The [M5 mobile design guide](mobile-design.md) gives the detailed phone presentation and
+  acceptance scenarios. Where it assumes separate HTML pages, these decisions replace it.
 
-cameo-pi's HTML pages, extended to the full workflow. Each screen does one thing, the controls are
-large, and a phone in portrait is the design size. **The same capabilities as the desktop layout,
-presented for a phone:**
+**The same capabilities as the desktop layout, presented for a phone:**
 
 | Capability | On the phone |
 |---|---|
-| Library | cameo-pi's pages: folders, search, sort, move, rename, Recently deleted, notes, history. Fonts: list, Upload, Download, Remove. |
+| Library | The egui Library screen: folders, search, sort, move, rename, Recently deleted, notes, history. Fonts: list, Upload, Download, Remove. |
 | Open and new projects | Upload a design (from the phone's files or photos), or open an uploaded design or a library project. |
 | Make cut-ready | Its report, and its questions as choice screens with *Show me*, which zooms to the objects concerned. |
-| Comparing | One view at a time, swiped or toggled: artwork, cut lines, overlay. This replaces side by side, which doesn't fit a phone. |
+| Comparing | One view at a time, chosen with tabs: artwork, cut lines, overlay. This replaces side by side, which doesn't fit a phone. |
 | What to cut | The colours or layers as a ticked list. |
 | Material and mat | Choose, adjust (blade, force, speed, passes, mirror, overcut), save; the material and mat lists. |
 | Cut preview and placement | The mat, with touch dragging of the design, media and test-cut spot, explicit resize handles, typed positions and sizes, Fit, snap. Inspection gestures must not silently resize physical artwork; see the M5 guide. |
-| Cutting | cameo-pi's pages: cutter choice, test cut, queue, Load the mat, Start, Pause, Stop, the live cut viewer. |
+| Cutting | The egui Cut and Test Cut screens: cutter choice, queue, Load the mat, Start, Pause, Stop, the live cut viewer. The egui Cutters screen shows every cutter's status, queue and history. |
 | Undo and Redo | The shared history ([§7](#7-sessions)). |
 | Save, Save As, Download, Update from Design | As on the desktop. |
-| Settings | The person's settings, users, backups (admin), AI keys. |
+| Settings | The egui Settings screen: the person's settings, users, backups (admin), AI keys. |
 
 - **Same capabilities is a rule, checked by a test.** Every user-facing registry command must be
   reachable from both layouts, or be listed in `docs/layout-exceptions.md` with the developer's
@@ -354,7 +360,7 @@ presented for a phone:**
   - **Window-specific mechanics** do not require identical compact navigation: `view.show`,
     `view.inspect`, `view.capture`, `help.show`, `settings.mcp`. Their underlying capabilities
     are not exempt: help, AI settings, previews and inspection remain reachable. Browser capture
-    must identify a real attached client or say unavailable (AUTO-02). The phone uses its own pages.
+    must identify a real attached client or say unavailable (AUTO-02).
 - **Presentation may differ, the outcome may not.** The phone may reach a result in more steps, or
   with a different control, but it reaches the same result through the same commands.
 
@@ -470,8 +476,8 @@ picture of the visible region at the current zoom. The browser does the same:
   - **Commands:** `POST` requests.
   - **Snapshots:** pushed over a WebSocket at each new revision.
   - **Geometry, pictures, uploads and downloads:** plain HTTPS requests.
-- **The compact layout** uses the same commands through the same front. Its page routes are
-  cameo-pi's, extended.
+- **The compact layout** is the same egui app, arranged for a phone. It uses the same commands
+  through the same front.
 - **Stale results:** a snapshot, geometry or picture from an older revision never replaces a newer
   one.
 - **Reconnecting:** the page reconnects, asks for the current snapshot, and looks up any command it's
