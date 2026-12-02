@@ -9,9 +9,8 @@ impl Desktop {
                     self.send("upload", json!({}));
                     ui.close();
                 }
-                if self.menu_item(ui, "Open from library…", true) {
-                    self.send("library", json!({}));
-                    self.open_dialog("library", "Open from library");
+                if self.menu_item(ui, "Library…", true) {
+                    self.open_page(crate::pages::Page::Library);
                     ui.close();
                 }
                 if self.menu_item(ui, "Recent designs…", true) {
@@ -86,7 +85,7 @@ impl Desktop {
                     }
                 }
                 if self.menu_item(ui, "AI connection…", true) {
-                    self.send("settings", json!({"section":"keys"}));
+                    self.open_page(crate::pages::Page::Settings);
                     ui.close();
                 }
             });
@@ -185,7 +184,7 @@ impl Desktop {
                     ui.close();
                 }
                 if self.menu_item(ui, "Cutters and queue…", true) {
-                    self.send("settings", json!({"section":"cutters"}));
+                    self.open_page(crate::pages::Page::Cutters);
                     ui.close();
                 }
             });
@@ -210,8 +209,8 @@ impl Desktop {
             });
             self.record("Menu Help", &menu.response);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if self.menu_item(ui, "Account", true) {
-                    self.send("settings", json!({"section":"settings"}));
+                if self.menu_item(ui, "Settings", true) {
+                    self.open_page(crate::pages::Page::Settings);
                 }
                 ui.add(
                     egui::Label::new(

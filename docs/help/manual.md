@@ -6,7 +6,7 @@ This manual is included with CutCraft and works without internet access. Externa
 
 ## Open a design
 
-Choose Open in the toolbar or File menu, or drop a file onto the window. Supported vector formats are SVG/SVGZ, PDF, compatible Illustrator AI, EPS, ASCII DXF, .vectorcraft and legacy .drawcraft. Picture formats are PNG, JPG/JPEG, GIF, BMP and Photoshop PSD/PSB. A .cutcraft file opens as a saved project. Silhouette .studio3, DWG and binary DXF are not supported. Open from library retrieves a saved project; Recent designs lists your uploaded designs. Opening a file uploads a private copy to your CutCraft server and does not change the original on your computer.
+Choose Open in the toolbar or File menu, or drop a file onto the window. Supported vector formats are SVG/SVGZ, PDF, compatible Illustrator AI, EPS, ASCII DXF, .vectorcraft and legacy .drawcraft. Picture formats are PNG, JPG/JPEG, GIF, BMP and Photoshop PSD/PSB. A .cutcraft file opens as a saved project. Silhouette .studio3, DWG and binary DXF are not supported. File > Library… lists your saved projects; Recent designs lists your uploaded designs. Opening a file uploads a private copy to your CutCraft server and does not change the original on your computer.
 
 For text, save an outlined copy from your design editor. Keep the editable original separately. Photos and mockups usually need tracing or other preparation in an editor first. Help > How to save designs for cutting explains file formats and font questions.
 
@@ -73,6 +73,23 @@ File > Save asks for a name and library folder the first time. Later saves updat
 A session draft keeps unfinished work on the server, but a named library project is the way to retain a design deliberately. Download project saves a .cutcraft copy through your browser. Export can download a cut-preview SVG or PNG, a cut plan, or a cutter file for inspection. Exporting does not send anything to the cutter.
 
 Uploaded designs, session drafts and library projects are server files. They are not the same as the original source files on your computer. Update from Design requires uploading the new source; a browser cannot watch the original file for changes.
+
+## Library, Cutters and Settings
+
+The Library, Cutters and Settings screens replace the workspace until you choose ‹ Workspace. Their
+buttons at the top switch between them. On a phone they fill the screen; Menu and Stop stay
+available.
+
+- **Library** (File > Library…): folders, search across every project, and sorting by name, last
+  cut or newest. Choose a project to see its details. From there you can open it in the
+  workspace, rename it, change its notes, move it to another folder, download its files or delete
+  it. Deleted projects stay in Recently deleted for 30 days and can be restored to their folder.
+- **Cutters** (Cut > Cutters and queue…): each cutter's state, the cut in progress with Pause
+  and Stop, who is next, and the queue. Remove takes a cut out of the queue; Done with this cutter
+  gives the next person their turn. Cuts are started only from the Cut and Test Cut screens.
+- **Settings** (Settings at the top right): your account and password, users (admins), AI tool
+  keys, the library backup (admins) and the version. Before anyone has an account, Settings
+  offers to add the first user, who becomes the admin.
 
 ## Appearance and shortcuts
 

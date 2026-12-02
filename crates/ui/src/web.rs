@@ -11,6 +11,8 @@ extern "C" {
     fn dispatch(intent: &str);
     fn inspect(controls: &str);
     fn editables(rects: &str);
+    fn thumb(path: &str) -> String;
+    fn when(unix: f64) -> String;
 }
 struct Browser {
     desktop: Desktop,
@@ -45,6 +47,17 @@ impl eframe::App for Browser {
         if let Ok(value) = serde_json::to_string(&crate::take_editables(ui.ctx())) {
             editables(&value);
         }
+        // Pictures for the Library and project screens: the page fetches each once.
+        for path in std::mem::take(&mut self.desktop.wanted_thumbs) {
+            let encoded = thumb(&path);
+            if !encoded.is_empty() {
+                use base64::Engine;
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(encoded)
+                    .unwrap_or_default();
+                self.desktop.thumbs.insert(path, bytes);
+            }
+        }
     }
 }
 #[wasm_bindgen]
@@ -59,7 +72,10 @@ pub async fn start(canvas: web_sys::HtmlCanvasElement) -> Result<(), JsValue> {
                     Closure::wrap(Box::new(move || context.request_repaint()) as Box<dyn FnMut()>);
                 on_change(callback.into_js_value());
                 Ok(Box::new(Browser {
-                    desktop: Desktop::default(),
+                    desktop: Desktop {
+                        when,
+                        ..Desktop::default()
+                    },
                     revision: -1.,
                     picture_revision: -1.,
                 }))

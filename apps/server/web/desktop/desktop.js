@@ -37,7 +37,7 @@ function tracked(value){
  });
  trackedObjects.set(value,proxy);trackedObjects.set(proxy,proxy);rawObjects.set(proxy,value);return proxy;
 }
-const modelData={snapshot:{protocol:PROTOCOL,incarnation:"",revision:0,materials:[]},geometry:{id:""},state:{},library:{},uploads:{},me:{},connected:false,pending:false,message:'',result:{},result_id:0,picture:'',picture_id:''};
+const modelData={pages:{},origin:globalThis.location?.origin||"",snapshot:{protocol:PROTOCOL,incarnation:"",revision:0,materials:[]},geometry:{id:""},state:{},uploads:{},me:{},connected:false,pending:false,message:'',result:{},result_id:0,picture:'',picture_id:''};
 const model=tracked(modelData);
 try{model.preferences=JSON.parse(localStorage.getItem("cutcraft.desktop")||"{}");}catch{model.preferences={};}
 let controls={},refreshing=false,live=null,uploadMode={},pictureFlight=false,pictureWanted=null,recoveryFlight=null,historyFlight=null,privateEpoch=0,fontCatalog=null,fontQuery='',fontGeneration=0,refreshFlight=null,refreshAgain=false,snapshotFloor=null;
@@ -47,7 +47,7 @@ async function api(path,method='GET',body,signal){
  const headers={'x-cutcraft-protocol':String(PROTOCOL),'x-csrf-token':decodeURIComponent(csrf())};
  if(body!==undefined && !(body instanceof FormData))headers['content-type']='application/json';
  const r=await fetch(path,{method,credentials:'same-origin',headers,signal,body:body instanceof FormData?body:body===undefined?undefined:JSON.stringify(body)});
- const value=await r.json();
+ const value=r.status===204?{}:await r.json();
  if(!r.ok || value.answer==='refused'){const e=new Error(value.message||`Request failed (${r.status})`);e.code=value.code||value.error;e.status=r.status;throw e;}return value;
 }
 function request(id,params={}){return{id,params,key:key(),incarnation:model.snapshot.incarnation,revision:model.snapshot.revision};}
@@ -137,6 +137,37 @@ async function sendStart(saved){
   throw new Error(uncertainStartMessage);
  }
 }
+// Server data for the Library, Cutters and Settings screens, kept by key for the Rust UI.
+async function fetchPage(key,path){
+ if(!String(path).startsWith('/api/v1/'))return;
+ const epoch=privateEpoch;
+ try{const value=await api(path);if(epoch===privateEpoch)model.pages={...model.pages,[key]:value};}
+ catch(e){if(epoch===privateEpoch)model.pages={...model.pages,[key]:{error:e.message}};}
+}
+// Pictures (thumbnails and previews) for those screens, fetched once and handed over as base64.
+const thumbs=new Map();
+function thumb(path){
+ const known=thumbs.get(path);
+ if(known!==undefined)return typeof known==='string'?known:'';
+ if(!String(path).startsWith('/api/v1/'))return '';
+ const epoch=privateEpoch;thumbs.set(path,null);
+ raster(path).then(buffer=>{
+  if(epoch!==privateEpoch)return;
+  const bytes=new Uint8Array(buffer);let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  thumbs.set(path,btoa(s));modelChanged();
+ }).catch(()=>{if(epoch===privateEpoch)thumbs.set(path,false);});
+ return '';
+}
+// The server draws thumbnails and previews as SVG; the Rust UI decodes raster images only. The
+// picture loads from its own address (the policy allows same-origin images, not blob: ones).
+async function raster(path){
+ const image=new Image();image.src=path;await image.decode();
+ const scale=Math.min(4,640/Math.max(image.naturalWidth||1,image.naturalHeight||1));
+ const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round((image.naturalWidth||320)*scale));canvas.height=Math.max(1,Math.round((image.naturalHeight||320)*scale));
+ canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+ return await (await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))).arrayBuffer();
+}
+const when=unix=>unix>0?new Date(unix*1000).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'never';
 function clearPicture(){model.picture='';model.picture_id='';model.picture_source='';model.picture_region=null;model.picture_key='';pictureWanted=null;}
 function queueCutHistory(){
  const owner=model.me.principal,cutter=model.selectedCutter,epoch=privateEpoch;
@@ -151,7 +182,7 @@ function queueCutHistory(){
 }
 function clearPrivate(){model.last_execution_preview={};model.cutter_request='';model.stopping_cutter='';model.cancelling=false;document.querySelector("#font-file")?.remove();
  privateEpoch++;snapshotFloor=null;fontCatalog=null;fontQuery='';
- model.snapshot={protocol:PROTOCOL,incarnation:'',revision:0,materials:[]};model.geometry={id:''};model.cut_preview={};model.cut_history={};model.history_error='';model.state={};model.library={};model.uploads={};model.fonts={};model.result={};
+ model.snapshot={protocol:PROTOCOL,incarnation:'',revision:0,materials:[]};model.geometry={id:''};model.cut_preview={};model.cut_history={};model.history_error='';model.state={};model.uploads={};model.fonts={};model.result={};model.pages={};thumbs.clear();
  model.start_recovery=null;clearPicture();document.title='CutCraft';live?.close();live=null;
 }
 function pollRefresh(){if(!refreshing)void refresh();}
@@ -301,7 +332,8 @@ async function dispatch({action,params:p}){
  }
  if(action==='upload'){uploadMode=p;document.querySelector('#file').click();return;}
  if(action==='link'){window.open(p.url,'_blank','noopener,noreferrer');return;}
- if(action==='settings'){window.open(`/station#/${p.section==='keys'?'settings':p.section}`,'_blank','noopener');return;}
+ if(action==='fetch'){void fetchPage(p.key,p.path);return;}
+ if(action==='href'){if(!String(p.path).startsWith('/api/v1/'))return;const a=document.createElement('a');a.href=p.path;a.download='';a.click();return;}
  if(action==='highlight'){model.message='Show me: inspecting the affected artwork.';return;}
  if(!model.pending)model.cutter_request=action==='cutter'?(p.action==='practice'?(p.body.load?'load':'unload'):p.action):action;
  try{await execute(async()=>{
@@ -317,7 +349,16 @@ async function dispatch({action,params:p}){
     const blob=await response.blob();if(scope!==fontScope())break;
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=p.name || response.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] || 'font.ttf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);break;
    }
-   case 'library':model.library=await api('/api/v1/library?path='+encodeURIComponent(p.path||''));break;
+   case 'call':{
+    // The Library, Cutters and Settings screens: each step is one server request, in order.
+    for(const step of p.steps){
+     if(!String(step.path).startsWith('/api/v1/') || !['GET','POST','PATCH','DELETE'].includes(step.method))throw new Error('Refused request.');
+     const value=await api(step.path,step.method,step.body===null?undefined:step.body);
+     if(step.store)model.pages={...model.pages,[step.store]:value};
+    }
+    for(const f of p.refetch||[])await fetchPage(f.key,f.path);
+    break;
+   }
    case 'uploads':model.uploads=await api('/api/v1/design/designs');break;
    case 'login':await api('/api/v1/login','POST',{name:p.username,password:p.password});break;
    case 'password':await api('/api/v1/me/password','POST',p);break;
@@ -369,7 +410,7 @@ async function dispatch({action,params:p}){
 }
 const presentationScope=()=>JSON.stringify([model.me.principal,model.snapshot.incarnation,model.snapshot.design?.opened_source_sha256 || model.snapshot.design?.source_sha256]);
 let dispatchQueue=Promise.resolve();
-window.CutCraft={editables:s=>{editRects=JSON.parse(s);},state:()=>JSON.stringify(modelData),state_version:()=>modelVersion,state_update:()=>JSON.stringify({...modelData,picture:undefined}),picture_version:()=>pictureVersion,picture:()=>model.picture,on_change:callback=>{repaint=callback;},dispatch:s=>{const intent=JSON.parse(s);if(intent.action==='artwork' || (intent.action==='cutter'&&intent.params.action==='stop')){void dispatch(intent);}else{const scope=presentationScope();dispatchQueue=dispatchQueue.then(()=>{if(scope===presentationScope())return dispatch(intent);});}},inspect:s=>{controls=JSON.parse(s);},controls:()=>controls};
+window.CutCraft={thumb,when,editables:s=>{editRects=JSON.parse(s);},state:()=>JSON.stringify(modelData),state_version:()=>modelVersion,state_update:()=>JSON.stringify({...modelData,picture:undefined}),picture_version:()=>pictureVersion,picture:()=>model.picture,on_change:callback=>{repaint=callback;},dispatch:s=>{const intent=JSON.parse(s);if(intent.action==='artwork' || (intent.action==='cutter'&&intent.params.action==='stop')){void dispatch(intent);}else{const scope=presentationScope();dispatchQueue=dispatchQueue.then(()=>{if(scope===presentationScope())return dispatch(intent);});}},inspect:s=>{controls=JSON.parse(s);},controls:()=>controls};
 // iOS opens its keyboard only when an input is focused inside the touch event itself, but egui learns
 // that a tap hit a text field one frame later. Focus eframe's hidden text agent synchronously when a
 // tap ends over a field the app reported as editable; eframe's own touchend then keeps that focus.

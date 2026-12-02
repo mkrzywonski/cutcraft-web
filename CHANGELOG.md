@@ -4,6 +4,14 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.27.0 — 2026-12-02
+
+- New Library, Cutters and Settings screens inside the app, the same on a computer and a phone. They replace the separate `/station` pages, which are gone.
+  - **Library** (File > Library…): folders (new, rename, move, delete when empty), search across every project, sorting, thumbnails, and each project's details: open it in the workspace, rename it, edit its notes, move it, download its files, see its cut history, or delete it. Recently deleted restores projects for 30 days.
+  - **Cutters** (Cut > Cutters and queue…): each cutter's state, the cut in progress with Pause and Stop, who is next, the queue with Remove, Done with this cutter, Skip, and the practice mat. Cuts start only from the Cut and Test Cut screens.
+  - **Settings** (top right): adding the first user, your account and password, users for admins, AI tool keys, the library backup (destination, key, identity, schedule, encryption, Back up now and Restore) and the version.
+- `/` now redirects to `/desktop`.
+
 ## 0.26.1 — 2026-12-02
 
 - The window's size chooses the layout: the phone arrangement below 600 CSS pixels wide or 480 tall, the desktop otherwise, including every full-screen iPad. It switches live on rotation or resize, with a 20-pixel margin against flicker. Every window opens the workspace, the old stored layout preference is cleared, and the View menu's Phone layout item is gone.

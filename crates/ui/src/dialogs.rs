@@ -12,7 +12,7 @@ impl Desktop {
         let modal=egui::Modal::new(id)
             .frame(egui::Frame::window(&ctx.style_of(ctx.theme())).inner_margin(20)).show(ctx,|ui|{
                 ui.set_width(620_f32.min(ctx.content_rect().width()-60.));
-                if matches!(d.kind.as_str(), "materials"|"mats"|"material-edit"|"mat-edit"|"fonts"|"library"|"uploads") { ui.set_height((ctx.content_rect().height()-100.).clamp(200.,760.)); }
+                if matches!(d.kind.as_str(), "materials"|"mats"|"material-edit"|"mat-edit"|"fonts"|"uploads") { ui.set_height((ctx.content_rect().height()-100.).clamp(200.,760.)); }
                 ui.horizontal(|ui| {ui.heading(&d.title);ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{let close=ui.add(egui::Button::new("×")).on_hover_text("Close dialog");self.record("Close dialog",&close);if close.clicked(){open=false;}});});
                 if self.remote.snapshot.busy_key.is_some(){ui.horizontal(|ui|{ui.spinner();ui.label(self.remote.snapshot.busy.as_deref().unwrap_or("Preparing…"));self.cancel_preparation_button(ui);});}
                 if self.cut_busy(){
@@ -146,28 +146,11 @@ if self.button(ui,"Cancel",true){done=true;}});},
                             for units in ["millimetres","inches"]{if ui.radio(self.remote.snapshot.ui.units==units,units).clicked(){self.command("settings.units",json!({"units":units}));}}
                             if self.button(ui,"Restore default text size",true){self.command("settings.font_size",json!({"points":14}));}
                         },
-                        "library"|"uploads"=>{
-                            if d.kind=="library" {
-                                let path=text(&d.value["path"]).to_owned();
-                                ui.label(if path.is_empty(){"Library"}else{&path});
-                                if !path.is_empty() && self.button(ui,"Parent folder",!self.remote.pending) {
-                                    let parent=path.rsplit_once('/').map(|v|v.0).unwrap_or("");
-                                    d.value["path"]=json!(parent);self.send("library",json!({"path":parent}));
-                                }
-                                for folder in list(&self.remote.library["folders"]) {
-                                    let name=text(&folder);
-                                    if self.button(ui,&format!("Folder: {name}"),!self.remote.pending){
-                                        let next=if path.is_empty(){name.to_owned()}else{format!("{path}/{name}")};
-                                        d.value["path"]=json!(next);self.send("library",json!({"path":next}));
-                                    }
-                                }
+                        "uploads"=>{
+                            let search=ui.add(egui::TextEdit::singleline(&mut d.search).hint_text("Search"));self.record("Search uploads",&search);crate::editable(ui,&search);
+                            for item in list(&self.remote.uploads["designs"]) {let name=text(&item["name"]);if !name.to_lowercase().contains(&d.search.to_lowercase()){continue;}
+                                if self.button(ui,name,!self.remote.pending){self.send("open",json!({"design":item["id"]}));}
                             }
-                            let items=if d.kind=="uploads"{list(&self.remote.uploads["designs"])}else{list(&self.remote.library["jobs"])};
-                            let search=ui.add(egui::TextEdit::singleline(&mut d.search).hint_text("Search"));self.record("Search library",&search);crate::editable(ui,&search);
-                            for item in items {let name=text(&item["name"]);if !name.to_lowercase().contains(&d.search.to_lowercase()){continue;}
-                                if self.button(ui,name,!self.remote.pending){let body=if d.kind=="uploads"{json!({"design":item["id"]})}else{json!({"project":{"job":item["id"]}})};self.send("open",body);}
-                            }
-
                         },
                         "about"=>{ui.heading("CutCraft");ui.label(format!("Version {}",env!("CARGO_PKG_VERSION")));ui.label("Prepare, arrange and cut your designs. Your files stay on your CutCraft server.");if self.button(ui,"Font licences",true){self.open_dialog("font-licences","Bundled font licences");}
 ui.label("Licensed under MIT OR Apache-2.0.");ui.hyperlink_to("Project on GitHub","https://github.com/mkrzywonski/cutcraft-web");

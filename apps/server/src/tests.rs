@@ -1191,10 +1191,22 @@ async fn the_web_interface_loads_before_login_with_a_strict_policy() {
         ),
     )
     .await;
-    // Logged out: the page and its files still load (they show the login form)…
-    for path in ["/", "/app.js", "/app.css", "/icon.svg"] {
+    // Logged out: the page and its files still load (it shows the login form)…
+    assert_eq!(
+        send_raw(&h.app, get("/", "cameo-pi.local")).await.status(),
+        StatusCode::SEE_OTHER
+    );
+    // (Test builds don't bundle the app, so its page may answer "unavailable", never "log in".)
+    for path in ["/desktop", "/desktop.js", "/desktop.css", "/icon.svg"] {
         let response = send_raw(&h.app, get(path, "cameo-pi.local")).await;
-        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert!(
+            [StatusCode::OK, StatusCode::SERVICE_UNAVAILABLE].contains(&response.status()),
+            "{path}: {}",
+            response.status()
+        );
+        if response.status() != StatusCode::OK {
+            continue;
+        }
         let policy = response.headers()[header::CONTENT_SECURITY_POLICY]
             .to_str()
             .unwrap();
@@ -1205,11 +1217,13 @@ async fn the_web_interface_loads_before_login_with_a_strict_policy() {
             "{policy}"
         );
     }
+    let icon = send_raw(&h.app, get("/icon.svg", "cameo-pi.local")).await;
+    assert_eq!(icon.status(), StatusCode::OK);
     // …but nothing else does.
     let (status, _) = send(&h.app, get("/api/v1/library", "cameo-pi.local")).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     // The page script never builds HTML from data.
-    let script = include_str!("../web/app.js");
+    let script = include_str!("../web/desktop/desktop.js");
     assert!(!script.contains("innerHTML") && !script.contains("insertAdjacentHTML"));
     assert!(
         !script.contains("style:"),

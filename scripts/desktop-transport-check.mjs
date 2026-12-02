@@ -111,9 +111,9 @@ assert.equal(vm.runInContext('model.picture',context),'','A different source mus
 console.log('PASS: retain only same-source artwork during re-rendering');
 
 meIdentity={mode:'users',user:'Same name',principal:'new-account'};
-await vm.runInContext("model.me={mode:'users',user:'Same name',principal:'old-account'};model.picture='private-pixels';model.library={private:true};refresh()",context);
+await vm.runInContext("model.me={mode:'users',user:'Same name',principal:'old-account'};model.picture='private-pixels';model.pages={private:true};refresh()",context);
 assert.equal(vm.runInContext('model.picture',context),'');
-assert.equal(vm.runInContext('model.library.private',context),undefined,'A replacement account with the same name must not inherit cached library data');
+assert.equal(vm.runInContext('model.pages.private',context),undefined,'A replacement account with the same name must not inherit cached library or settings data');
 meIdentity={mode:'users',user:null};
 await vm.runInContext("model.picture='private-pixels';model.snapshot.design={name:'private'};refresh()",context);
 assert.equal(vm.runInContext('model.picture',context),'');

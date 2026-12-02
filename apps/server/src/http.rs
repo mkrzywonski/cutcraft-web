@@ -131,15 +131,11 @@ fn public(method: &Method, path: &str) -> bool {
         (method.as_str(), path),
         (
             "GET",
-            "/" | "/app.js"
-                | "/app.css"
-                | "/icon.svg"
+            "/" | "/icon.svg"
                 | "/api/v1/me"
                 | "/desktop"
                 | "/desktop.js"
                 | "/desktop.css"
-                | "/layout.js"
-                | "/station"
                 | "/desktop/pkg/cutcraft_ui.js"
                 | "/desktop/pkg/cutcraft_ui_bg.wasm"
         ) | ("POST", "/api/v1/login")
@@ -152,15 +148,11 @@ fn while_must_change(path: &str) -> bool {
     path.starts_with("/desktop/assets/")
         || matches!(
             path,
-            "/" | "/app.js"
-                | "/desktop"
+            "/" | "/desktop"
                 | "/desktop.js"
                 | "/desktop.css"
-                | "/layout.js"
-                | "/station"
                 | "/desktop/pkg/cutcraft_ui.js"
                 | "/desktop/pkg/cutcraft_ui_bg.wasm"
-                | "/app.css"
                 | "/icon.svg"
                 | "/api/v1/me"
                 | "/api/v1/me/password"
@@ -442,15 +434,11 @@ pub fn router(app: App) -> Router {
         )
         .route("/api/v1/keys/{id}", delete(remove_key))
         .route("/", get(index))
-        .route("/station", get(station_index))
         .route("/desktop", get(desktop_index))
         .route("/desktop.js", get(desktop_js))
-        .route("/layout.js", get(layout_js))
         .route("/desktop.css", get(desktop_css))
         .route("/desktop/pkg/{name}", get(desktop_asset))
         .route("/desktop/assets/{name}", get(desktop_hashed_asset))
-        .route("/app.js", get(app_js))
-        .route("/app.css", get(app_css))
         .route("/icon.svg", get(icon))
         .route(
             "/api/v1/jobs/{id}/revisions/{n}/geometry",
@@ -1451,17 +1439,13 @@ fn asset(kind: &'static str, body: &'static str) -> Response {
         .into_response()
 }
 
+/// One address: every window opens the workspace, which arranges itself for its size.
 async fn index() -> Response {
-    asset(
-        "text/html; charset=utf-8",
-        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><script src=\"/layout.js\" defer></script></head><body>Opening CutCraft…</body></html>",
-    )
-}
-async fn layout_js() -> Response {
-    asset(
-        "text/javascript; charset=utf-8",
-        include_str!("../web/desktop/layout.js"),
-    )
+    let mut response = axum::response::Redirect::to("/desktop").into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 #[cfg(not(desktop_assets))]
 fn desktop_unavailable() -> Response {
@@ -1600,28 +1584,6 @@ fn accepts_gzip(value: &str) -> bool {
         }
     }
     gzip.unwrap_or(wildcard)
-}
-
-async fn station_index() -> Response {
-    let mut response = asset(
-        "text/html; charset=utf-8",
-        include_str!("../web/index.html"),
-    );
-    response
-        .headers_mut()
-        .insert("x-frame-options", HeaderValue::from_static("DENY"));
-    response
-}
-
-async fn app_js() -> Response {
-    asset(
-        "text/javascript; charset=utf-8",
-        include_str!("../web/app.js"),
-    )
-}
-
-async fn app_css() -> Response {
-    asset("text/css; charset=utf-8", include_str!("../web/app.css"))
 }
 
 async fn icon() -> Response {

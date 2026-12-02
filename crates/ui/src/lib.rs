@@ -6,6 +6,7 @@ pub mod chrome;
 mod dialogs;
 mod mat;
 mod motion;
+pub mod pages;
 mod panels;
 mod phone;
 mod toolbar;
@@ -24,7 +25,10 @@ pub struct Remote {
     pub snapshot: SessionSnapshot,
     pub geometry: Geometry,
     pub state: Value,
-    pub library: Value,
+    /// The Library, Cutters and Settings screens' data, by key.
+    pub pages: Value,
+    /// This page's origin, for the MCP address.
+    pub origin: String,
     pub uploads: Value,
     pub fonts: Value,
     pub me: Value,
@@ -101,6 +105,15 @@ pub struct Desktop {
     pub phone_menu: bool,
     /// Whether an arrangement has been chosen yet; the first frame uses the plain threshold.
     arranged: bool,
+    /// The Library, Cutters or Settings screen, when one is open instead of the workspace.
+    pub page: Option<pages::Page>,
+    pub pages: pages::PageState,
+    /// Pictures for the screens, by server path, as the browser fetched them.
+    pub thumbs: BTreeMap<String, Vec<u8>>,
+    /// Pictures the screens drew this frame that the browser hasn't supplied yet.
+    pub wanted_thumbs: Vec<String>,
+    /// Formats a time for people; the browser supplies its local time.
+    pub when: fn(f64) -> String,
 }
 impl Default for Desktop {
     fn default() -> Self {
@@ -140,6 +153,11 @@ impl Default for Desktop {
             phone_tab: phone::PhoneTab::default(),
             phone_menu: false,
             arranged: false,
+            page: None,
+            pages: pages::PageState::default(),
+            thumbs: BTreeMap::new(),
+            wanted_thumbs: vec![],
+            when: pages::utc_time,
         }
     }
 }
@@ -191,11 +209,21 @@ impl Desktop {
             self.close_after_save = false;
             self.reviewed_tests = 0;
             self.last_result = self.remote.result_id;
+            self.page = None;
+            self.pages = pages::PageState::default();
+            self.thumbs.clear();
+            self.wanted_thumbs.clear();
         }
         self.presentation_identity = Some(identity);
     }
 
     pub fn send(&mut self, action: &str, params: Value) {
+        // Opening a design or showing another view returns to the workspace.
+        if matches!(action, "open" | "upload")
+            || (action == "command" && params["id"] == "view.show")
+        {
+            self.page = None;
+        }
         self.intents.push(Intent {
             action: action.into(),
             params,
@@ -355,6 +383,7 @@ impl Desktop {
             return;
         }
         self.keyboard(&ctx);
+        self.wanted_thumbs.clear();
         if self.phone {
             self.phone_frame(root);
             self.dialogs(&ctx);
@@ -366,7 +395,9 @@ impl Desktop {
             self.toolbar(ui);
         });
         egui::Panel::bottom("status").show(root, |ui| self.status(ui));
-        if matches!(self.screen(), "cut" | "test-cut") {
+        if self.page.is_some() {
+            egui::CentralPanel::default().show(root, |ui| self.page_view(ui));
+        } else if matches!(self.screen(), "cut" | "test-cut") {
             egui::CentralPanel::default().show(root, |ui| self.cutting(ui));
         } else {
             if self.has_design() {

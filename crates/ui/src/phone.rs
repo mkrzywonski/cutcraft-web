@@ -44,6 +44,13 @@ impl Desktop {
         if cutting && !matches!(self.phone_tab, PhoneTab::Preview | PhoneTab::Controls) {
             self.phone_tab = PhoneTab::Controls;
         }
+        if self.page.is_some() {
+            // Library, Cutters and Settings: the Menu and Stop stay; the screen takes the rest.
+            egui::Panel::top("phone-top").show(root, |ui| self.phone_top(ui, cutting));
+            egui::Panel::bottom("phone-status").show(root, |ui| self.status(ui));
+            egui::CentralPanel::default().show(root, |ui| self.page_view(ui));
+            return;
+        }
         egui::Panel::top("phone-top").show(root, |ui| self.phone_top(ui, cutting));
         if cutting || self.has_design() {
             egui::Panel::bottom("phone-tabs").show(root, |ui| self.phone_tabs(ui, cutting));
@@ -79,7 +86,7 @@ impl Desktop {
             if menu.clicked() {
                 self.phone_menu = !self.phone_menu;
             }
-            if !cutting {
+            if !cutting && self.page.is_none() {
                 let undo = self.enabled("history.undo");
                 if self.phone_button(ui, "Undo", "Phone undo", undo) {
                     self.command("history.undo", json!({}));
@@ -106,6 +113,7 @@ impl Desktop {
                     if stop.clicked() {
                         self.send("cutter", json!({"id":self.cutter,"action":"stop"}));
                     }
+                } else if self.page.is_some() {
                 } else if cutting {
                     if self.phone_button(ui, "Exit", "Phone exit", true) {
                         self.command("view.show", json!({"screen":"mat"}));
@@ -130,7 +138,13 @@ impl Desktop {
             ui.separator();
             self.menus(ui);
         }
-        if let Some(design) = self.remote.snapshot.design.as_ref() {
+        if let Some(design) = self
+            .remote
+            .snapshot
+            .design
+            .as_ref()
+            .filter(|_| self.page.is_none())
+        {
             let status = if design.cut_ready {
                 "ready to cut".to_owned()
             } else if design.issues > 0 {

@@ -16,10 +16,15 @@ Claude builds M5 on `claude/m5` (developer, 2026-12-01). It starts from the fina
   - Menu holds the desktop menus. A large red Stop shows while a cut runs.
   - Tapping a field opens the iOS keyboard.
 - **0.26.1:** the window-size rule (#215). `/` always opens the workspace.
+- **0.27.0:** the Library, Cutters and Settings screens in egui (#216), with the first-user setup,
+  users, AI keys and the library backup. `/station`, its pages, its script and its browser
+  check are removed; `/` redirects to `/desktop`. Not carried over: queueing a library project
+  straight onto a cutter, cameo-pi's Adjust and material-drift notes, the device-name cookie,
+  and programs asking to pair (all cameo-pi only).
 
-## What `/station` does today, and its egui home
+## What `/station` did, and its egui home
 
-Every item below must be reachable in egui from both arrangements before `/station` is removed. The endpoints are the server's existing ones.
+Done in 0.27.0: every item below is in egui, in both arrangements, and `/station` is removed. The endpoints are the server's existing ones.
 
 | `/station` today | Endpoints | egui screen |
 |---|---|---|
@@ -43,13 +48,10 @@ Every item below must be reachable in egui from both arrangements before `/stati
    - the top bar and tabs at 360 px;
    - dialogs and editors at phone width;
    - the panel's cutter picker shows names.
-2. **Settings in egui:** Account, Users, Backups, AI tools and General, plus first-run setup. Menu → Account opens it on both arrangements.
-3. **Library in egui:**
-   - folders, search, sort and item actions;
-   - versions with thumbnails;
-   - Recently deleted.
-4. **Cutters in egui:** status, queue, last cut, history and the practice mat for every cutter. A queued job opens in the workspace.
-5. **Remove what only served cameo-pi** (developer, 2026-12-02: it was an unreleased experiment;
+2. ~~Settings in egui~~ (0.27.0).
+3. ~~Library in egui~~ (0.27.0).
+4. ~~Cutters in egui~~ (0.27.0).
+5. **Remove what only served cameo-pi** (the `/station` pages are gone in 0.27.0) (developer, 2026-12-02: it was an unreleased experiment;
    carry nothing for it):
    - the `/station` pages: `app.js`, `app.css`, `index.html` and their route;
    - its cut flow's endpoints: `jobs/:id/adjust(/preview)`, and `catalog` (the Adjust lists that
