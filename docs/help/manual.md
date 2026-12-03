@@ -6,7 +6,7 @@ This manual is included with CutCraft and works without internet access. Externa
 
 ## Open a design
 
-Choose Open in the toolbar or File menu, or drop a file onto the window. Supported vector formats are SVG/SVGZ, PDF, compatible Illustrator AI, EPS, ASCII DXF, .vectorcraft and legacy .drawcraft. Picture formats are PNG, JPG/JPEG, GIF, BMP and Photoshop PSD/PSB. A .cutcraft file opens as a saved project. Silhouette .studio3, DWG and binary DXF are not supported. File > Library… lists your saved projects; Recent designs lists your uploaded designs. Opening a file uploads a private copy to your CutCraft server and does not change the original on your computer.
+Choose Open file in the toolbar or File menu, or drop a file onto the window. Supported vector formats are SVG/SVGZ, PDF, compatible Illustrator AI, EPS, ASCII DXF, .vectorcraft and legacy .drawcraft. Picture formats are PNG, JPG/JPEG, GIF, BMP and Photoshop PSD/PSB. A .cutcraft file opens as a saved project. Silhouette .studio3, DWG and binary DXF are not supported. The File menu has two sections. **Library** holds work kept on your CutCraft server: Library… lists your saved projects, Save to Library keeps the open project there, and Recent designs lists files you opened. **This device** works with files on the computer, phone or tablet you are using: Open file, Replace artwork from file, and Download. Opening a file uploads a private copy to your CutCraft server and does not change the original on your computer.
 
 For text, save an outlined copy from your design editor. Keep the editable original separately. Photos and mockups usually need tracing or other preparation in an editor first. Help > How to save designs for cutting explains file formats and font questions.
 
@@ -16,7 +16,7 @@ Pictures use their recorded resolution, or 96 DPI when none is supplied. Very sm
 
 Make cut-ready runs when a design opens. Issues describe decisions or problems that must be resolved before cutting. Read each card and choose the treatment you intend. Show me identifies the affected artwork. Info explains automatic preparation changes and offers alternatives where available.
 
-Undo reverses a decision; Clear answers removes the preparation answers. Run again repeats preparation. Preparation does not edit the original file. For a design that needs drawing changes, return to your editor, save the changes and use File > Update from Design to upload the revised file.
+Undo reverses a decision; Clear answers removes the preparation answers. Run again repeats preparation. Preparation does not edit the original file. For a design that needs drawing changes, return to your editor, save the changes and use File > Replace artwork from file to upload the revised file.
 
 ## Compare artwork and cut lines
 
@@ -68,11 +68,11 @@ The Simulated Cameo is for practice and development. Its scenarios deliberately 
 
 ## Save and recover work
 
-File > Save asks for a name and library folder the first time. Later saves update that project. Save As creates a new library project. If someone else has saved a newer revision, your edits remain available: choose Save As to preserve them separately, or Reload to use the saved version.
+File > Save to Library asks for a name and library folder the first time. Later saves update that project. Save to Library As creates a new library project. If someone else has saved a newer revision, your edits remain available: choose Save As to preserve them separately, or Reload to use the saved version.
 
-A session draft keeps unfinished work on the server, but a named library project is the way to retain a design deliberately. Download project saves a .cutcraft copy through your browser. Export can download a cut-preview SVG or PNG, a cut plan, or a cutter file for inspection. Exporting does not send anything to the cutter.
+A session draft keeps unfinished work on the server, but a named library project is the way to retain a design deliberately. File > Download > Project saves a .cutcraft copy through your browser. The same menu downloads a Cut Preview SVG or PNG, a cut plan, or a cutter file for inspection. Downloading does not send anything to the cutter.
 
-Uploaded designs, session drafts and library projects are server files. They are not the same as the original source files on your computer. Update from Design requires uploading the new source; a browser cannot watch the original file for changes.
+Uploaded designs, session drafts and library projects are server files. They are not the same as the original source files on your computer. Replace artwork from file requires uploading the new source; a browser cannot watch the original file for changes.
 
 ## Library, Cutters and Settings
 
@@ -95,7 +95,7 @@ available.
 
 View and Preferences contain units, interface text size, theme and panel layout controls. Text size ranges from 10 to 24 points; 14 is the default. Narrow windows move secondary toolbar actions into More tools.
 
-Use Ctrl on Windows/Linux and Command on macOS: O opens, S saves, Shift+S opens Save As, Z undoes, Shift+Z redoes, and 1/2/3 select Side by side, Overlay and Cut Preview. The plus, minus and 0 shortcuts zoom comparison views or resize/fit the design in Cut Preview.
+Use Ctrl on Windows/Linux and Command on macOS: O opens a file, S saves to the Library, Shift+S opens Save to Library As, Z undoes, Shift+Z redoes, and 1/2/3 select Side by side, Overlay and Cut Preview. The plus, minus and 0 shortcuts zoom comparison views or resize/fit the design in Cut Preview.
 
 ## More help
 
@@ -103,7 +103,7 @@ Help > Troubleshooting covers physical cutting problems. Help > How to save desi
 
 ## Taking a design back to an editor
 
-File > Download original design downloads the source as `original` with its original extension, for opening in VectorCraft or another editor. These are the exact bytes opened or embedded in the project, even if preparation has unresolved issues. CutCraft adjustments are saved in the CutCraft project; they do not rewrite the source. After editing externally, use Update from Design to upload your revised source. The library project details also offer Original design beside CutCraft project. AI tools can use `design_original` for the same current-session download.
+File > Download > Original design downloads the source as `original` with its original extension, for opening in VectorCraft or another editor. These are the exact bytes opened or embedded in the project, even if preparation has unresolved issues. CutCraft adjustments are saved in the CutCraft project; they do not rewrite the source. After editing externally, use Replace artwork from file to upload your revised source. The library project details also offer Original design beside CutCraft project. AI tools can use `design_original` for the same current-session download.
 
 ### Advanced preparation
 

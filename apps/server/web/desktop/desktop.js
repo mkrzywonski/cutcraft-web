@@ -339,7 +339,7 @@ async function dispatch({action,params:p}){
  try{await execute(async()=>{
   switch(action){
    case 'command':{const params=p.id==='view.show'?viewParams(p.params.screen):p.params;const r=await command(p.id,params,{incarnation:p.incarnation,revision:p.revision});model.result={value:r.value,close_dialog:p.close_dialog===true || ['materials.save','mats.save','materials.save_current'].includes(p.id)};break;}
-   case 'save':{const {close_after,...save}=p;await api('/api/v1/design/save','POST',savedBody(save));if(close_after){await refresh();await command('design.close');}model.result={close_dialog:true};model.message='Saved to the library.';break;}
+   case 'save':{const {close_after,...save}=p;await api('/api/v1/design/save','POST',savedBody(save));if(close_after){await refresh();await command('design.close');}model.result={close_dialog:true};const where=['Library',...(save.as?.folder||[])].join(' › ');const named=save.as?.name||model.snapshot.design?.name;model.message=named?`Saved “${named}” to ${where}.`:`Saved to ${where}.`;break;}
    case 'open':await open(p);break;
    case 'fonts':await refreshFonts();break;
    case 'font-remove':await api('/api/v1/fonts/'+encodeURIComponent(p.id),'DELETE');await refreshFonts();break;

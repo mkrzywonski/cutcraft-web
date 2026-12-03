@@ -4,6 +4,10 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.28.5 — 2026-12-03
+
+- The File menu says where each item works. **Library**: Library…, Save to Library, Save to Library As…, Recent designs…. **This device**: Open file…, Replace artwork from file… (was Update from Design…) and a Download submenu holding the project, the original design and what Export used to offer. The toolbar's Open and Save buttons use the same names, and a save reports where it went, for example “Saved “Card” to Library › Cards.”
+
 ## 0.28.4 — 2026-12-03
 
 - Cut Preview's rotate handle shows the turn while you drag it: the design, its box and the handle turn with the pointer, with the angle beside the handle. It turns in whole degrees, or 15° steps with Shift, about the design's centre.

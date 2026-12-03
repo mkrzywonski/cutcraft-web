@@ -17,6 +17,7 @@ Claude builds M5 on `claude/m5` (developer, 2026-12-01). It starts from the fina
   - Tapping a field opens the iOS keyboard.
 - **0.26.1:** the window-size rule (#215). `/` always opens the workspace.
 - **0.27.1:** a sideways phone's Cut Preview gets about twice the height; the 360 px top bar fits; the Preview key is drawn.
+- **0.28.5:** the File menu in two labelled sections, Library and This device, with names that say where (developer, 2026-12-03).
 - **0.28.4:** the rotate handle turns the design live with its angle shown; Rotation and Turn 90° are under Artwork size and keep the centre (developer, 2026-12-03).
 - **0.28.3:** the phone cut screen is one view (mat on top, steps under or beside); the Preview key wraps (developer, 2026-12-03).
 - **0.28.2:** job upload removed; a backup holding projects saved in the app restores.
@@ -86,6 +87,12 @@ Done in 0.27.0: every item below is in egui, in both arrangements, and `/station
 - **Start-up without WebAssembly** (developer, 2026-12-03, LibreWolf with its JIT switched off):
   the page says "WebAssembly is not defined". Check `typeof WebAssembly` before loading and say
   that the browser has WebAssembly or its JIT turned off, and how to turn it on.
+
+- **`desktop-uncertainty-check` fails** (found 2026-12-03, already failing at 0.28.4): after
+  Alex's first save, typing 12 into Force never reaches the server ("Alex edits"). Find whether the
+  check or the field is at fault.
+- **Issue count while outside the cutting area:** the panel's status line says "0 issue(s) to
+  resolve before cutting" in red while Issues shows "Outside the cutting area".
 
 ## Testing notes
 

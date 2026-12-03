@@ -97,7 +97,7 @@ await until(async()=>{const s=await state();return !s.pending && s.fonts?.instal
 const installedFont=(await state()).fonts.installed[0];
 await click('Close dialog');
 await until(async()=>!(await state()).pending && (await state()).snapshot.design?.cut_ready,'Uploaded font resolves missing font automatically');
-await click('Menu File');await click('Download project…');
+await click('Menu File');await click('Menu Download');await click('Project (.cutcraft)');
 await until(async()=>{try{return (await fs.stat(`${artifacts}/design.cutcraft`)).size>0;}catch{return false;}},'Download project with prepared letter shapes');
 await click('Menu Edit');await click('Fonts…');
 await until(async()=>!(await state()).pending && (await state()).fonts?.project_fonts?.some(f=>f.family==='CutCraft Fixture' && f.available),'Project font is available');
@@ -172,7 +172,7 @@ await cdp('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[background]});
 await until(async()=>{const s=await state();return s.snapshot.ui.report?.pending?.length && Object.keys(s.geometry.source_bounds_mm||{}).length && !s.pending;},'Background issue and source bounds');
 const issueState=await state();
 await cdp('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:artifacts});
-await click('Menu File');await click('Download original design…');
+await click('Menu File');await click('Menu Download');await click('Original design');
 await until(async()=>{try{return (await fs.readFile(`${artifacts}/08-background-rectangle.svg`)).equals(await fs.readFile(background));}catch{return false;}},'Original download matches uploaded bytes before resolving issues');
 if((await state()).snapshot.revision!==issueState.snapshot.revision)throw Error('Original download changed the project');
 console.log('PASS: original design downloads unchanged while preparation still has an issue');
@@ -274,7 +274,7 @@ await type('Width','1 in');
 await until(async()=>Math.abs((await state()).snapshot.ui.size_mm[0]-25.4)<.001,'Resize width');
 await type('Force','12');
 await until(async()=>(await state()).snapshot.ui.sheet.material.force===12,'Set force');
-await click('Save');
+await click('Save to Library');
 await until(async()=>!!(await page('CutCraft.controls()["Save project"]')),'First Save opens Save As');
 await click('Save project');
 await until(async()=>!!(await state()).snapshot.design.saved && !(await state()).snapshot.design.unsaved,'Save project');
@@ -489,13 +489,13 @@ await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',wi
 await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
 await sleep(200);
 const toolbar=await page('CutCraft.controls()');
-for(const label of ['Open','Choose view','More tools','Test Cut','Cut']){
+for(const label of ['Open file…','Choose view','More tools','Test Cut','Cut']){
  const r=toolbar[label];
- if(!r || r[0]<0 || r[2]>600 || Math.abs(r[1]-toolbar.Open[1])>2)throw Error('Toolbar overflow: '+label+JSON.stringify(r));
+ if(!r || r[0]<0 || r[2]>600 || Math.abs(r[1]-toolbar['Open file…'][1])>2)throw Error('Toolbar overflow: '+label+JSON.stringify(r));
 }
 const narrow=await cdp('Page.captureScreenshot',{format:'png'});
 await fs.writeFile(`${artifacts}/desktop-600-font24.png`,Buffer.from(narrow.data,'base64'));
-await click('More tools'); await click('Save');
+await click('More tools'); await click('Save to Library');
 await until(async()=>!(await state()).pending,'Overflow Save finishes');
 console.log('PASS: 600px desktop with 24pt text keeps primary controls visible and overflow views/zoom/Save usable');
 await sleep(1500);

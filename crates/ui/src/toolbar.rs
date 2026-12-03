@@ -5,12 +5,19 @@ impl Desktop {
     pub fn menus(&mut self, ui: &mut Ui) {
         egui::MenuBar::new().ui(ui, |ui| {
             let menu = ui.menu_button("File", |ui| {
-                if self.menu_item(ui, "Open…", true) {
-                    self.send("upload", json!({}));
-                    ui.close();
-                }
+                // Two places work can live: the household's Library on the CutCraft server, and
+                // files on this device. Each section says which one its items use.
+                section(ui, "Library");
                 if self.menu_item(ui, "Library…", true) {
                     self.open_page(crate::pages::Page::Library);
+                    ui.close();
+                }
+                if self.menu_item(ui, "Save to Library", self.has_design()) {
+                    self.save(false);
+                    ui.close();
+                }
+                if self.menu_item(ui, "Save to Library As…", self.has_design()) {
+                    self.save(true);
                     ui.close();
                 }
                 if self.menu_item(ui, "Recent designs…", true) {
@@ -19,39 +26,34 @@ impl Desktop {
                     ui.close();
                 }
                 ui.separator();
-                if self.menu_item(ui, "Save", self.has_design()) {
-                    self.save(false);
+                section(ui, "This device");
+                if self.menu_item(ui, "Open file…", true) {
+                    self.send("upload", json!({}));
                     ui.close();
                 }
-                if self.menu_item(ui, "Save As…", self.has_design()) {
-                    self.save(true);
-                    ui.close();
-                }
-                if self.menu_item(ui, "Download project…", self.has_design()) {
-                    self.send("download", json!({"kind":"project"}));
-                    ui.close();
-                }
-                if self.menu_item(ui, "Download original design…", self.has_design()) {
-                    self.send("download", json!({"kind":"original"}));
-                    ui.close();
-                }
-                if self.menu_item(ui, "Update from Design…", self.has_design()) {
+                if self.menu_item(ui, "Replace artwork from file…", self.has_design()) {
                     self.send("upload", json!({"update":true}));
                     ui.close();
                 }
-                ui.menu_button("Export", |ui| {
+                let download = ui.menu_button("Download", |ui| {
                     for (kind, label) in [
+                        ("project", "Project (.cutcraft)"),
+                        ("original", "Original design"),
+                        ("", ""),
                         ("preview-svg", "Cut Preview SVG"),
                         ("preview-png", "Cut Preview PNG"),
                         ("cutter-file", "Cutter file (inspection only)"),
                         ("plan", "Cut plan"),
                     ] {
-                        if self.menu_item(ui, label, self.has_design()) {
+                        if kind.is_empty() {
+                            ui.separator();
+                        } else if self.menu_item(ui, label, self.has_design()) {
                             self.send("download", json!({"kind":kind}));
                             ui.close();
                         }
                     }
                 });
+                self.record("Menu Download", &download.response);
                 ui.separator();
                 if self.menu_item(ui, "Close design", self.has_design()) {
                     self.open_dialog("close", "Close design");
@@ -259,10 +261,19 @@ impl Desktop {
         );
         ui.spacing_mut().item_spacing.x = 5.;
         ui.horizontal(|ui| {
-            if self.tool(ui, Icon::Open, "", "Open", false, true) {
+            if self.tool(ui, Icon::Open, "", "Open file…", false, true) {
                 self.send("upload", json!({}));
             }
-            if !layout.compact && self.tool(ui, Icon::Save, "", "Save", false, self.has_design()) {
+            if !layout.compact
+                && self.tool(
+                    ui,
+                    Icon::Save,
+                    "",
+                    "Save to Library",
+                    false,
+                    self.has_design(),
+                )
+            {
                 self.save(false);
             }
             crate::chrome::divider(ui);
@@ -315,7 +326,7 @@ impl Desktop {
             let more = crate::chrome::tool(ui, Icon::More, "", "More tools", false, true);
             self.record("More tools", &more);
             egui::Popup::menu(&more).show(|ui| {
-                if layout.compact && self.button(ui, "Save", self.has_design()) {
+                if layout.compact && self.button(ui, "Save to Library", self.has_design()) {
                     self.save(false);
                     ui.close();
                 }
@@ -465,7 +476,7 @@ impl Desktop {
                 .as_ref()
                 .is_none_or(|d| d.saved.is_none())
         {
-            self.open_dialog("save", "Save As");
+            self.open_dialog("save", "Save to Library");
             if let Some(d) = self.dialog.as_mut() {
                 d.value = json!({"name":self.remote.snapshot.design.as_ref().map(|d|d.name.clone()).unwrap_or_default(),"folder":""});
             }
@@ -1029,11 +1040,16 @@ impl Desktop {
     }
 }
 
+/// A greyed heading naming where a menu section's items work.
+fn section(ui: &mut Ui, name: &str) {
+    ui.label(egui::RichText::new(name.to_uppercase()).weak().strong());
+}
+
 fn menu_shortcut(label: &str) -> Option<egui::KeyboardShortcut> {
     let (modifiers, key) = match label {
-        "Open…" => (Modifiers::COMMAND, Key::O),
-        "Save" => (Modifiers::COMMAND, Key::S),
-        "Save As…" => (Modifiers::COMMAND | Modifiers::SHIFT, Key::S),
+        "Open file…" => (Modifiers::COMMAND, Key::O),
+        "Save to Library" => (Modifiers::COMMAND, Key::S),
+        "Save to Library As…" => (Modifiers::COMMAND | Modifiers::SHIFT, Key::S),
         "Undo" => (Modifiers::COMMAND, Key::Z),
         "Redo" => (Modifiers::COMMAND | Modifiers::SHIFT, Key::Z),
         "Zoom in" | "Make design bigger" => (Modifiers::COMMAND, Key::Plus),
@@ -1147,7 +1163,7 @@ mod interaction_tests {
                     );
                     output.textures_delta.clear();
                 }
-                let open = desktop.controls["Open"];
+                let open = desktop.controls["Open file…"];
                 let more = desktop.controls["More tools"];
                 let cut = desktop.controls["Cut"];
                 let test = desktop.controls["Test Cut"];

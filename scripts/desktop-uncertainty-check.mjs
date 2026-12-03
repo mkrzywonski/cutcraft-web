@@ -176,7 +176,7 @@ check(!(await sam.state()).snapshot.ui.dark && !(await sam.state()).snapshot.ui.
 await alex.shot('per-person-dark-appearance');
 await alex.click('Menu Edit');await alex.click('Preferences…');await alex.click('Dark appearance');
 await alex.until(async()=>!(await alex.state()).snapshot.ui.dark && !(await alex.state()).pending,'Restore light appearance');await alex.click('Close dialog');
-await alex.click('Save');await alex.until(async()=>!!await alex.control('Save project'),'First Save opens Save As');
+await alex.click('Save to Library');await alex.until(async()=>!!await alex.control('Save project'),'First Save opens Save As');
 await alex.click('Save project');
 await alex.until(async()=>{const d=(await alex.state()).snapshot.design;return d.saved&&!d.unsaved;},'Alex saves to the library');
 const job=(await alex.state()).snapshot.design.saved.job;
@@ -192,12 +192,12 @@ const openGap=await foldGap();
 await alex.click('Menu View');await alex.click('Reset panel layout');
 await alex.until(async()=>!(await alex.state()).snapshot.ui.panel.open?.Info && !(await alex.state()).pending,'Reset fold preference');await sleep(300);
 check(await foldGap()<openGap,'Reset panel layout visually restores default folded state');
-await alex.click('Save');
+await alex.click('Save to Library');
 await alex.until(async()=>{const d=(await alex.state()).snapshot.design;return d.saved.revision>revision1&&!d.unsaved;},'Alex saves a new revision');
 const revision2=(await alex.state()).snapshot.design.saved.revision;
 
 await sam.type('Force','15');await sam.until(async()=>(await sam.state()).snapshot.ui.sheet.material.force===15,'Sam edits');
-await sam.click('Save');
+await sam.click('Save to Library');
 await sam.until(async()=>!(await sam.state()).pending&&!!(await sam.state()).message,'Sam\'s Save answered');
 await sleep(300);
 await sam.shot('save-conflict');
@@ -223,7 +223,7 @@ if(viaConflict.saved?.job===job){
  // File → Save As… in the same page is clipped the same way; check that, then continue
  // after a reload (fresh dialog sizing) so the remaining checks still run.
  if(await sam.control('Close dialog'))await sam.click('Close dialog');
- await sam.click('Menu File');await sam.click('Save As…');
+ await sam.click('Menu File');await sam.click('Save to Library As…');
  await sam.until(async()=>!!await sam.control('Save project'),'File Save As dialog');await sleep(500);
  await sam.shot('file-save-as-after-conflict');
  await sam.click('Save project');await sleep(1500);
@@ -231,7 +231,7 @@ if(viaConflict.saved?.job===job){
  check(viaFile.saved?.job!==job&&!viaFile.unsaved,'File → Save As… in the same page saves a new project (see file-save-as-after-conflict.png)');
  if(await sam.control('Close dialog'))await sam.click('Close dialog');
  await sam.reload();
- await sam.click('Menu File');await sam.click('Save As…');
+ await sam.click('Menu File');await sam.click('Save to Library As…');
  await sam.until(async()=>!!await sam.control('Save project'),'Save As after reload');await sleep(300);
  await sam.click('Save project');
 }
@@ -240,12 +240,12 @@ check((await sam.state()).snapshot.design.saved.job!==job,'Save As creates a sep
 
 console.log(' Reload after a conflict');
 await alex.type('Force','13');await alex.until(async()=>(await alex.state()).snapshot.ui.sheet.material.force===13,'Alex edits again');
-await alex.click('Save');await alex.until(async()=>{const d=(await alex.state()).snapshot.design;return d.saved.revision>revision2&&!d.unsaved;},'Alex saves revision 3');
+await alex.click('Save to Library');await alex.until(async()=>{const d=(await alex.state()).snapshot.design;return d.saved.revision>revision2&&!d.unsaved;},'Alex saves revision 3');
 const reopen=await sam.api('/api/v1/design/open','POST',{project:{job,revision:revision2},key:'sam-reopen-'+Date.now(),incarnation:(await sam.state()).snapshot.incarnation,revision:(await sam.state()).snapshot.revision,replace_unsaved:true});
 if(reopen.status!==200)throw Error('Sam reopens revision 2: '+JSON.stringify(reopen));
 await sam.until(async()=>(await sam.state()).snapshot.design?.saved?.job===job,'Sam on the shared project');
 await sam.type('Force','16');await sam.until(async()=>(await sam.state()).snapshot.ui.sheet.material.force===16,'Sam edits the stale revision');
-await sam.click('Save');
+await sam.click('Save to Library');
 await sam.until(async()=>!!await sam.control('Reload saved project'),'Second conflict');
 await sam.click('Reload saved project');
 await sam.until(async()=>{const s=await sam.state();return !s.pending&&s.snapshot.design?.saved?.job===job&&!s.snapshot.design.unsaved;},'Reload replaces the stale work',20000);

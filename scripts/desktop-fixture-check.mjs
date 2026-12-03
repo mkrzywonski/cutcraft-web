@@ -220,7 +220,7 @@ for (const fixture of manifest.fixtures) {
 
     // 4. Save into the library (first Save opens Save As).
     try {
-      await click('Save');
+      await click('Save to Library');
       await click('Save project');
       await until(async () => { const d = (await state()).snapshot.design; return d?.saved && !d.unsaved; }, 'Saved');
       await settled();
