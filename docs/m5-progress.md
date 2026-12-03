@@ -79,6 +79,12 @@ Done in 0.27.0: every item below is in egui, in both arrangements, and `/station
    - mobile-design MP01–MP14 in Chromium;
    - Safari/iOS and real-device checks with the developer.
 
+## Small fixes to batch
+
+- **Start-up without WebAssembly** (developer, 2026-12-03, LibreWolf with its JIT switched off):
+  the page says "WebAssembly is not defined". Check `typeof WebAssembly` before loading and say
+  that the browser has WebAssembly or its JIT turned off, and how to turn it on.
+
 ## Testing notes
 
 - **Chromium emulation with `deviceScaleFactor` above 1** reports `devicePixelContentBoxSize` in CSS pixels, so egui lays out at half the real width and everything looks twice as big. Test layouts at scale factor 1. Real devices report it correctly.
