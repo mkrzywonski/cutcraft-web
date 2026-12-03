@@ -20,7 +20,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler};
 use serde_json::{Map, Value, json};
 
 use crate::http::{App, Caller, by};
-use crate::service::{ApiError, StartBody, Upload};
+use crate::service::{ApiError, StartBody};
 
 /// The `/mcp` service for the router.
 pub fn service(app: App) -> StreamableHttpService<Tools, LocalSessionManager> {
@@ -169,25 +169,6 @@ const TOOLS: &[ToolSpec] = &[
             })
         },
         required: &["job_id", "what"],
-    },
-    ToolSpec {
-        name: "job_send",
-        title: "Send a job",
-        description: "Store a prepared sheet: a .cutcraft project (base64) and its CutPlan (JSON), as CutCraft makes them. Validated fully before anything is stored. With job_id it becomes a new revision of that job.",
-        read_only: false,
-        destructive: false,
-        properties: || {
-            json!({
-                "name": s("The job's name."),
-                "folder": folder("The folder, from the top (default: the top)."),
-                "project_base64": s("The .cutcraft project file, base64."),
-                "plan": {"type": "object", "description": "The CutPlan, as JSON."},
-                "planner": s("The CutCraft build that planned it, VERSION (COMMIT)."),
-                "job_id": s("Make it a new revision of this job."),
-                "key": s("An idempotency key; a retry with the same key is answered, not repeated."),
-            })
-        },
-        required: &["name", "project_base64", "plan", "planner"],
     },
     ToolSpec {
         name: "job_edit",
@@ -686,29 +667,6 @@ impl Tools {
                     "revision": revision,
                     "base64": base64::engine::general_purpose::STANDARD.encode(bytes),
                 })
-            }
-            "job_send" => {
-                let project = base64::engine::general_purpose::STANDARD
-                    .decode(text(args, "project_base64")?)
-                    .map_err(|_| ApiError::bad_request("project_base64 isn't base64."))?;
-                let plan = serde_json::to_vec(
-                    args.get("plan")
-                        .ok_or_else(|| ApiError::bad_request("Give plan."))?,
-                )
-                .map_err(|e| ApiError::bad_request(e.to_string()))?;
-                let upload = Upload {
-                    folder: names(args, "folder"),
-                    name: text(args, "name")?.to_owned(),
-                    job_id: args
-                        .get("job_id")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned),
-                    planner: text(args, "planner")?.to_owned(),
-                    project,
-                    plan,
-                    key: key(args),
-                };
-                json!(service.upload(upload, &by(caller))?)
             }
             "job_edit" => json!(service.edit(
                 text(args, "job_id")?,

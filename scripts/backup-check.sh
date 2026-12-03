@@ -18,7 +18,8 @@ cleanup() {
 trap cleanup EXIT
 
 cargo build --locked -q -p cutcraft-web
-planner=$(cargo run --locked -q -p cutcraft-web-core --features fixtures --example write_fixture -- "$work")
+cargo run --locked -q -p cutcraft-web-core --features fixtures --example write_fixture -- "$work" >/dev/null
+protocol=$(sed -n 's/^pub const PROTOCOL_VERSION: u32 = \([0-9]*\);/\1/p' crates/protocol/src/lib.rs)
 
 start_sshd() {
   cat >"$work/sshd_config" <<CONF
@@ -45,9 +46,9 @@ target/debug/cutcraft-web --practice --data "$work/data" --listen "127.0.0.1:$po
 server_pid=$!
 sleep 2
 
-WORK="$work" PORT=$port PLANNER="$planner" USER_NAME="$(id -un)" python3 -I - <<'PY'
+WORK="$work" PORT=$port PROTOCOL="$protocol" USER_NAME="$(id -un)" python3 -I - <<'PY'
 import json, os, ssl, time, urllib.request, http.cookiejar, subprocess, signal, shutil
-work, port, planner, user = os.environ["WORK"], os.environ["PORT"], os.environ["PLANNER"], os.environ["USER_NAME"]
+work, port, protocol, user = os.environ["WORK"], os.environ["PORT"], os.environ["PROTOCOL"], os.environ["USER_NAME"]
 base = f"https://localhost:{port}"
 ctx = ssl._create_unverified_context(); jar = http.cookiejar.CookieJar()
 op = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), urllib.request.HTTPCookieProcessor(jar))
@@ -66,17 +67,32 @@ def call(method, path, body=None, expect=200):
     return value
 def ok(what):
     print("ok  ", what)
-def upload(name):
-    boundary = "b0undary"
-    parts = []
-    for field, value in [("folder", b""), ("name", name.encode()), ("planner", planner.encode()), ("key", name.encode()),
-                         ("project", open(f"{work}/square.cutcraft", "rb").read()), ("plan", open(f"{work}/square-plan.json", "rb").read())]:
-        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; filename="{field}"\r\n\r\n'.encode() + value + b"\r\n")
-    body = b"".join(parts) + f"--{boundary}--\r\n".encode()
+def design(method, path, body=None):
     token = next(c.value for c in jar if c.name == "cpi_csrf")
-    req = urllib.request.Request(base + "/api/v1/jobs", data=body, method="POST",
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}", "Origin": base, "x-csrf-token": token})
+    headers = {"Origin": base, "x-csrf-token": token, "x-cutcraft-protocol": protocol}
+    if body is None:
+        pass
+    elif isinstance(body, bytes):
+        headers["Content-Type"] = "application/octet-stream"
+    else:
+        body = json.dumps(body).encode()
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(base + path, data=body, method=method, headers=headers)
     return json.loads(op.open(req).read())
+def upload(name):
+    # As the app saves one: upload the project, open it, then Save As.
+    project = open(f"{work}/square.cutcraft", "rb").read()
+    made = design("POST", f"/api/v1/design/upload?name={name}.cutcraft", project)["design"]["id"]
+    s = design("GET", "/api/v1/design/snapshot")
+    reply = design("POST", "/api/v1/design/open", {"design": made, "key": "open-" + name, "replace_unsaved": True,
+        "incarnation": s["incarnation"], "revision": s["revision"]})
+    assert reply["answer"] == "applied", reply
+    s = design("GET", "/api/v1/design/snapshot")
+    reply = design("POST", "/api/v1/design/save", {"key": "save-" + name, "incarnation": s["incarnation"],
+        "revision": s["revision"], "as": {"folder": [], "name": name}})
+    assert reply["answer"] == "applied", reply
+    job = design("GET", "/api/v1/design/snapshot")["design"]["saved"]["job"]
+    return call("GET", f"/api/v1/jobs/{job}")["details"]
 def run():
     call("POST", "/api/v1/backup/run")
     for _ in range(100):
@@ -114,7 +130,7 @@ v = run()
 assert v["last_attempt"]["ok"], v["last_attempt"]
 assert os.path.exists(f"{folder}/cameo-pi-backup.json") and os.path.exists(f"{folder}/manifest.json")
 assert os.path.exists(f"{folder}/library/Square/job.json")
-assert "5 files sent" in v["last_attempt"]["message"], v["last_attempt"]
+assert "6 files sent" in v["last_attempt"]["message"], v["last_attempt"]
 ok("the first backup sends every file, with the marker and the manifest")
 v = run()
 assert "nothing had changed" in v["last_attempt"]["message"], v["last_attempt"]
@@ -122,7 +138,7 @@ ok("a second backup sends nothing when nothing changed")
 call("PATCH", f"/api/v1/jobs/{first['id']}", {"based_on": first["details_revision"], "notes": "a note"})
 second = upload("Top")
 v = run()
-assert "6 files sent" in v["last_attempt"]["message"], v["last_attempt"]
+assert "7 files sent" in v["last_attempt"]["message"], v["last_attempt"]
 ok("a changed job and a new one send only their files")
 call("DELETE", f"/api/v1/jobs/{second['id']}")
 v = run()

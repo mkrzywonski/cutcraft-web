@@ -194,13 +194,15 @@ def start(binary, folder, limit=None):
 
 
 def library_fixture(client, fixture):
-    boundary = "m3-authored-fixture"
-    fields = [("folder", b""), ("name", b"Authored square"), ("planner", (fixture / "planner.txt").read_bytes().strip()),
-              ("key", key().encode()), ("project", (fixture / "square.cutcraft").read_bytes()),
-              ("plan", (fixture / "square-plan.json").read_bytes())]
-    body = b"".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{name}"\r\n\r\n'.encode() + value + b"\r\n" for name, value in fields)
-    body += f"--{boundary}--\r\n".encode()
-    return client.call("POST", "/api/v1/jobs", body, f"multipart/form-data; boundary={boundary}")[1]["id"]
+    # As the app saves one: upload the authored project, open it, then Save As.
+    design = client.upload((fixture / "square.cutcraft").read_bytes(), "authored-square.cutcraft")
+    status, reply = client.open(design)
+    assert status == 200 and reply.get("answer") == "applied", (status, reply)
+    snapshot = client.snapshot()
+    reply = client.post("/api/v1/design/save", {"key": key(), "incarnation": snapshot["incarnation"],
+                        "revision": snapshot["revision"], "as": {"folder": [], "name": "Authored square"}})
+    assert reply.get("answer") == "applied", reply
+    return client.snapshot()["design"]["saved"]["job"]
 
 
 def ready_cut(client, job):

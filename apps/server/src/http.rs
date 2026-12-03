@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use axum::body::Body;
-use axum::extract::{Multipart, Path, Query, Request, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -25,7 +25,7 @@ use tokio_stream::StreamExt;
 use tokio_stream::wrappers::BroadcastStream;
 
 use crate::keys::random_hex;
-use crate::service::{ApiError, Service, StartBody, Upload};
+use crate::service::{ApiError, Service, StartBody};
 use crate::users::{AuthError, Identity, Role};
 
 /// Names the Pi answers to besides IP addresses (spec §14.3, DNS-rebinding protection).
@@ -399,13 +399,6 @@ pub fn router(app: App) -> Router {
             post(restore_fetch).delete(restore_cancel),
         )
         .route("/api/v1/backup/restore/apply", post(restore_apply))
-        .route(
-            "/api/v1/jobs",
-            post(upload).layer(middleware::from_fn_with_state(
-                app.clone(),
-                crate::design::upload_capacity,
-            )),
-        )
         .route("/api/v1/jobs/{id}", get(job).patch(edit).delete(delete_job))
         .route("/api/v1/jobs/{id}/move", post(move_job))
         .route(
@@ -932,55 +925,6 @@ async fn deleted_thumb(State(app): State<App>, Path(entry): Path<String>) -> Res
         HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"),
     );
     Ok(response)
-}
-
-/// An upload: multipart fields `folder`, `name`, `job_id` (for a new revision), `planner`,
-/// `key`, and files `project` (.cutcraft) and `plan` (JSON).
-async fn upload(
-    State(app): State<App>,
-    axum::Extension(caller): axum::Extension<Caller>,
-    mut form: Multipart,
-) -> Result<Json<Value>> {
-    let mut fields: std::collections::HashMap<String, Vec<u8>> = Default::default();
-    while let Some(field) = form
-        .next_field()
-        .await
-        .map_err(|e| ApiError::bad_request(e.to_string()))?
-    {
-        let name = field.name().unwrap_or("").to_owned();
-        if !matches!(
-            name.as_str(),
-            "folder" | "name" | "job_id" | "planner" | "key" | "project" | "plan"
-        ) {
-            return Err(ApiError::bad_request(format!("Unexpected field {name:?}.")));
-        }
-        let bytes = field
-            .bytes()
-            .await
-            .map_err(|e| ApiError::bad_request(e.to_string()))?;
-        fields.insert(name, bytes.to_vec());
-    }
-    let text = |name: &str| -> Result<String> {
-        let bytes = fields
-            .get(name)
-            .ok_or_else(|| ApiError::bad_request(format!("Missing {name}.")))?;
-        String::from_utf8(bytes.clone())
-            .map_err(|_| ApiError::bad_request(format!("{name} isn't text.")))
-    };
-    let upload = Upload {
-        folder: split(&text("folder").unwrap_or_default()),
-        name: text("name")?,
-        job_id: text("job_id").ok().filter(|s| !s.is_empty()),
-        planner: text("planner")?,
-        key: text("key")?,
-        project: fields
-            .remove("project")
-            .ok_or_else(|| ApiError::bad_request("Missing project."))?,
-        plan: fields
-            .remove("plan")
-            .ok_or_else(|| ApiError::bad_request("Missing plan."))?,
-    };
-    blocking(move || Ok(Json(json!(app.service.upload(upload, &by(&caller))?)))).await
 }
 
 #[derive(Deserialize)]

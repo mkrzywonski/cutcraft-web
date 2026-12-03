@@ -1841,13 +1841,14 @@ async fn save_inner(app: App, p: Principal, body: SaveBody) -> Result<Response, 
             "This project changed since. Here it is now.",
         ));
     }
-    let (name, project, plan, saved) = match app.design.ask(&p, WorkerRequest::Export).await? {
+    // The worker's plan isn't trusted: the service plans the project again.
+    let (name, project, saved) = match app.design.ask(&p, WorkerRequest::Export).await? {
         WorkerReply::Export {
             name,
             project,
-            plan,
+            plan: _,
             saved,
-        } => (name, project, plan, saved),
+        } => (name, project, saved),
         WorkerReply::Failed { message } => return Err(ApiError::new(422, "design", message)),
         _ => return Err(unexpected()),
     };
@@ -1866,7 +1867,6 @@ async fn save_inner(app: App, p: Principal, body: SaveBody) -> Result<Response, 
         "reply": CommandReply::Applied { revision: now.revision, value: serde_json::json!({"saved":true}) }
     })).map_err(storage)?;
     let service = app.service.clone();
-    let key = format!("design-save:{}:{}", p.id, body.key);
     let by = p.name.clone();
     let base = saved.clone();
     let result =
@@ -1877,10 +1877,7 @@ async fn save_inner(app: App, p: Principal, body: SaveBody) -> Result<Response, 
                     folder,
                     name,
                     job_id,
-                    planner: cutcraft_web_core::validate::PLANNER.into(),
                     project: project.into_bytes(),
-                    plan: plan.into_bytes(),
-                    key,
                 },
                 &by,
                 expected,

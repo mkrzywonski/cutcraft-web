@@ -244,38 +244,24 @@ async fn a_program_uses_a_key_made_in_settings() {
     );
 }
 
-fn multipart(fields: &[(&str, &[u8])]) -> (String, Vec<u8>) {
-    let boundary = "cutcraft-web-test-boundary";
-    let mut body = Vec::new();
-    for (name, value) in fields {
-        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
-        body.extend_from_slice(
-            format!("Content-Disposition: form-data; name=\"{name}\"; filename=\"{name}\"\r\n\r\n")
-                .as_bytes(),
-        );
-        body.extend_from_slice(value);
-        body.extend_from_slice(b"\r\n");
+/// A library project, stored as a design session's Save stores one. `key` names nothing now; it
+/// keeps the call sites telling apart what they make.
+async fn upload(app: &App, _key: &str) -> (StatusCode, Value) {
+    let (project, _) = cutcraft_web_core::fixtures::upload();
+    match app.service.save_preparation(
+        crate::service::Upload {
+            folder: vec![],
+            name: "Square".into(),
+            job_id: None,
+            project,
+        },
+        "browser",
+        None,
+        None,
+    ) {
+        Ok(details) => (StatusCode::OK, json!(details)),
+        Err(e) => (StatusCode::UNPROCESSABLE_ENTITY, json!(e.message)),
     }
-    body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
-    (format!("multipart/form-data; boundary={boundary}"), body)
-}
-
-async fn upload(app: &App, key: &str) -> (StatusCode, Value) {
-    let (project, plan) = cutcraft_web_core::fixtures::upload();
-    let (kind, body) = multipart(&[
-        ("folder", b""),
-        ("name", b"Square"),
-        ("planner", cutcraft_web_core::validate::PLANNER.as_bytes()),
-        ("key", key.as_bytes()),
-        ("project", &project),
-        ("plan", &plan),
-    ]);
-    let mut request = page("POST", "/api/v1/jobs", json!({}));
-    *request.body_mut() = Body::from(body);
-    request
-        .headers_mut()
-        .insert(header::CONTENT_TYPE, kind.parse().unwrap());
-    send(app, request).await
 }
 
 fn record_outcome_fixture(
@@ -510,8 +496,6 @@ async fn upload_queue_test_cut_then_cut_on_the_practice_cutter() {
     let (status, job) = upload(&h.app, "u1").await;
     assert_eq!(status, StatusCode::OK, "{job}");
     let job_id = job["id"].as_str().unwrap().to_owned();
-    let (_, again) = upload(&h.app, "u1").await;
-    assert_eq!(again["id"], job_id, "a retried upload makes no second job");
 
     let (_, listing) = send(&h.app, get("/api/v1/library", "cutcraft.local")).await;
     assert_eq!(listing["jobs"][0]["name"], "Square");
@@ -719,28 +703,6 @@ async fn downloads_are_attachments_and_the_design_is_the_original() {
         .await
         .unwrap();
     assert_ne!(response.status(), StatusCode::OK);
-}
-
-#[tokio::test]
-async fn an_invalid_upload_is_refused_and_stores_nothing() {
-    let h = harness();
-    let (project, _) = cutcraft_web_core::fixtures::upload();
-    let (kind, body) = multipart(&[
-        ("name", b"Bad"),
-        ("planner", b"1.2.1 (b6aad51)"),
-        ("key", b"u2"),
-        ("project", &project),
-        ("plan", b"\x1b\x05TT\x03"),
-    ]);
-    let mut request = page("POST", "/api/v1/jobs", json!({}));
-    *request.body_mut() = Body::from(body);
-    request
-        .headers_mut()
-        .insert(header::CONTENT_TYPE, kind.parse().unwrap());
-    let (status, body) = send(&h.app, request).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-    let (_, listing) = send(&h.app, get("/api/v1/library", "cutcraft.local")).await;
-    assert_eq!(listing["jobs"].as_array().unwrap().len(), 0);
 }
 
 fn with_session(mut request: Request<Body>, session: &str) -> Request<Body> {
@@ -953,79 +915,6 @@ async fn a_programs_key_belongs_to_its_user_and_ends_with_them() {
     let remove = with_session(page("DELETE", "/api/v1/users/Sam", json!({})), &alex);
     assert_eq!(send(&h.app, remove).await.0, StatusCode::OK);
     assert_eq!(send(&h.app, with_key()).await.0, StatusCode::UNAUTHORIZED);
-}
-
-#[test]
-fn review_parallel_uploads_must_not_share_staging_files() {
-    use crate::service::Upload;
-    let h = harness();
-    let service = h.app.service.clone();
-    let (project, plan) = cutcraft_web_core::fixtures::upload();
-    let barrier = Arc::new(std::sync::Barrier::new(8));
-    let handles: Vec<_> = (0..8)
-        .map(|i| {
-            let s = service.clone();
-            let b = barrier.clone();
-            let project = project.clone();
-            let plan = plan.clone();
-            std::thread::spawn(move || {
-                b.wait();
-                s.upload(
-                    Upload {
-                        folder: vec![],
-                        name: format!("job-{i}"),
-                        job_id: None,
-                        planner: cutcraft_web_core::validate::PLANNER.into(),
-                        project,
-                        plan,
-                        key: format!("upload-{i:03}"),
-                    },
-                    "review",
-                )
-            })
-        })
-        .collect();
-    let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
-    assert!(
-        results.iter().all(|r| r.is_ok()),
-        "valid simultaneous uploads interfered: {results:?}"
-    );
-}
-
-#[test]
-fn simultaneous_uploads_with_the_same_key_make_one_job() {
-    use crate::service::Upload;
-    let h = harness();
-    let service = h.app.service.clone();
-    let (project, plan) = cutcraft_web_core::fixtures::upload();
-    let barrier = Arc::new(std::sync::Barrier::new(8));
-    let handles: Vec<_> = (0..8)
-        .map(|_| {
-            let (s, b) = (service.clone(), barrier.clone());
-            let (project, plan) = (project.clone(), plan.clone());
-            std::thread::spawn(move || {
-                b.wait();
-                s.upload(
-                    Upload {
-                        folder: vec![],
-                        name: "Same".into(),
-                        job_id: None,
-                        planner: cutcraft_web_core::validate::PLANNER.into(),
-                        project,
-                        plan,
-                        key: "one-key".into(),
-                    },
-                    "review",
-                )
-            })
-        })
-        .collect();
-    let ids: Vec<String> = handles
-        .into_iter()
-        .map(|h| h.join().unwrap().unwrap().id)
-        .collect();
-    assert!(ids.iter().all(|id| *id == ids[0]), "{ids:?}");
-    assert_eq!(service.list(&[]).unwrap().jobs.len(), 1);
 }
 
 #[tokio::test]
@@ -1243,20 +1132,18 @@ fn publish_revision_2(app: &App, id: &str) {
     project.project.revision += 1;
     project.project.sheets[0].material.blade = 8;
     project.project.sheets[0].material.name = "Different material".into();
-    let plan = cutcraft_path::plan_sheet(&project.project, &project.project.sheets[0].id).unwrap();
     let details = app
         .service
-        .upload(
+        .save_preparation(
             crate::service::Upload {
                 folder: vec![],
                 name: "Square".into(),
                 job_id: Some(id.to_owned()),
-                planner: cutcraft_web_core::validate::PLANNER.into(),
                 project: serde_json::to_vec(&project).unwrap(),
-                plan: serde_json::to_vec(&plan).unwrap(),
-                key: format!("revision-2-{id}"),
             },
             "another browser",
+            Some(1),
+            None,
         )
         .unwrap();
     assert_eq!(details.current_revision, 2);

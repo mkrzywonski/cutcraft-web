@@ -467,6 +467,8 @@ fn check_job(
             .filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned()))
             .collect();
         files.sort();
+        // A revision saved from a design session also holds its private receipt.
+        files.retain(|f| f != "receipt.json");
         let mut expected = REVISION_FILES.map(str::to_owned).to_vec();
         expected.sort();
         if files != expected {
@@ -551,8 +553,9 @@ mod tests {
             digest: checked.runnable.digest.clone(),
             planner: validate::PLANNER.into(),
         };
+        // As a design session's Save stores it: with its private receipt.
         let files = RevisionFiles {
-            receipt: None,
+            receipt: Some(b"{}"),
             project: &project,
             plan: &plan,
             preview_svg: preview.as_bytes(),
@@ -574,8 +577,8 @@ mod tests {
         let d = diff(&Manifest::default(), &now_files, 1000);
         assert_eq!(
             d.upload.len(),
-            5,
-            "job.json and the revision's four files: {:?}",
+            6,
+            "job.json and the revision's five files, the receipt included: {:?}",
             d.upload
         );
         assert!(d.retire.is_empty() && d.bytes > 0);
@@ -633,7 +636,7 @@ mod tests {
         library.delete_job(&first).unwrap();
         let snapshot = library.snapshot().unwrap();
         let gone = scan(&snapshot, &manifest).unwrap();
-        assert_eq!(diff(&manifest, &gone, 3000).retire.len(), 5);
+        assert_eq!(diff(&manifest, &gone, 3000).retire.len(), 6);
     }
 
     #[test]

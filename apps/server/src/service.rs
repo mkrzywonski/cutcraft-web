@@ -1,7 +1,6 @@
 //! Every action CutCraft-Web offers, in one place (spec §5): the web interface, the protocol and MCP
 //! all call these, so they share one validated path and one state.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -116,22 +115,13 @@ pub struct StartBody {
     pub key: String,
 }
 
-/// An upload, after the HTTP layer has read its parts.
+/// A design session's Save: the worker's project and where it goes. The plan is made here.
 pub struct Upload {
     pub folder: Vec<String>,
     pub name: String,
     /// Set to publish a new revision of an existing job instead of a new job.
     pub job_id: Option<String>,
-    pub planner: String,
     pub project: Vec<u8>,
-    pub plan: Vec<u8>,
-    pub key: String,
-}
-
-/// An upload key's state: being validated now, or done with its result.
-enum UploadKey {
-    InFlight(String),
-    Done(String, JobDetails),
 }
 
 pub struct Service {
@@ -146,10 +136,6 @@ pub struct Service {
     pub cutters: Vec<CutterEntry>,
     pub keys: Keys,
     pub users: Users,
-    staging: PathBuf,
-    /// Upload idempotency keys (spec §9.1).
-    uploads: Mutex<HashMap<String, UploadKey>>,
-    upload_done: std::sync::Condvar,
     /// The Pi's own description of the cutter: bounds and pacing never come from uploads.
     pub machine: MachineProfile,
     /// Held while a job's current revision is read and acted on, and while a new revision is
@@ -269,9 +255,6 @@ impl Service {
             cutters,
             keys,
             users,
-            staging: data.join(".staging").join("uploads"),
-            uploads: Mutex::new(HashMap::new()),
-            upload_done: std::sync::Condvar::new(),
             machine: MachineProfile::cameo_1(),
             revisions: Mutex::new(()),
             backup: Mutex::default(),
@@ -1175,151 +1158,6 @@ impl Service {
             ));
         }
         Ok(self.library.delete_job(id)?)
-    }
-
-    /// Validates an upload (spec §10) and stores it as a new job or a new revision. Uploads are
-    /// idempotent by key (spec §9.1): a retry gets the first result, and a retry that arrives
-    /// while the first is still running waits for it rather than storing a second job.
-    pub fn upload(&self, upload: Upload, by: &str) -> Result<JobDetails> {
-        self.upload_with_base(upload, by, None, None)
-    }
-
-    /// A design-session Save compares its base while holding the same lock as publishing.
-    pub(crate) fn upload_with_base(
-        &self,
-        upload: Upload,
-        by: &str,
-        expected: Option<u32>,
-        receipt: Option<Vec<u8>>,
-    ) -> Result<JobDetails> {
-        let fingerprint = {
-            use sha2::{Digest, Sha256};
-            let mut h = Sha256::new();
-            h.update(upload.folder.join("/").as_bytes());
-            h.update([0]);
-            h.update(upload.name.as_bytes());
-            h.update([0]);
-            h.update(upload.job_id.as_deref().unwrap_or("").as_bytes());
-            h.update([0]);
-            h.update(serde_json::to_vec(&expected).expect("revision serializes"));
-            h.update(&upload.project);
-            h.update(&upload.plan);
-            format!("{:x}", h.finalize())
-        };
-        let key = upload.key.clone();
-        {
-            let mut uploads = self.uploads.lock().unwrap_or_else(|p| p.into_inner());
-            loop {
-                match uploads.get(&key) {
-                    None => {
-                        uploads.insert(key.clone(), UploadKey::InFlight(fingerprint.clone()));
-                        break;
-                    }
-                    Some(UploadKey::InFlight(seen) | UploadKey::Done(seen, _))
-                        if *seen != fingerprint =>
-                    {
-                        return Err(Refusal::KeyReused.into());
-                    }
-                    Some(UploadKey::Done(_, details)) => return Ok(details.clone()),
-                    Some(UploadKey::InFlight(_)) => {
-                        uploads = self
-                            .upload_done
-                            .wait(uploads)
-                            .unwrap_or_else(|p| p.into_inner());
-                    }
-                }
-            }
-        }
-        let result = self.upload_checked(upload, by, expected, receipt);
-        let mut uploads = self.uploads.lock().unwrap_or_else(|p| p.into_inner());
-        match &result {
-            Ok(details) => {
-                uploads.insert(key, UploadKey::Done(fingerprint, details.clone()));
-            }
-            // A failed upload may be tried again with the same key.
-            Err(_) => {
-                uploads.remove(&key);
-            }
-        }
-        self.upload_done.notify_all();
-        result
-    }
-
-    fn upload_checked(
-        &self,
-        upload: Upload,
-        by: &str,
-        expected: Option<u32>,
-        receipt: Option<Vec<u8>>,
-    ) -> Result<JobDetails> {
-        // A folder of its own, so simultaneous uploads never touch each other's files.
-        let stage = self.staging.join(crate::keys::random_hex(12));
-        let checked = validate::validate(
-            &upload.project,
-            &upload.plan,
-            &upload.planner,
-            &CAMEO_1,
-            &self.machine,
-            &stage,
-        )
-        .map_err(|message| ApiError::new(422, "invalid-upload", message));
-        let _ = std::fs::remove_dir_all(&stage);
-        let checked = checked?;
-
-        let plan_json = serde_json::to_vec_pretty(&checked.plan)
-            .map_err(|e| ApiError::new(500, "storage", e.to_string()))?;
-        let preview = cutcraft_path::preview_svg(&checked.plan);
-        let files = RevisionFiles {
-            receipt: receipt.as_deref(),
-            project: &upload.project,
-            plan: &plan_json,
-            preview_svg: preview.as_bytes(),
-        };
-        let plan = &checked.plan;
-        let meta = RevisionMeta {
-            schema_version: REVISION_SCHEMA,
-            revision: 0,
-            created_at: 0,
-            created_by: by.to_owned(),
-            model: CAMEO_1.name.into(),
-            material: plan.material.name.clone(),
-            mat: serde_json::to_value(plan.mat)
-                .ok()
-                .and_then(|v| v.as_str().map(str::to_owned))
-                .unwrap_or_default(),
-            size_mm: plan.design_size_mm,
-            estimate_s: plan.estimate_s,
-            digest: checked.runnable.digest.clone(),
-            planner: if checked.derivation_verified {
-                upload.planner.clone()
-            } else {
-                format!("{} (derivation not independently verified)", upload.planner)
-            },
-        };
-        match &upload.job_id {
-            None => self
-                .library
-                .add_job(&upload.folder, &upload.name, &files, meta, by)
-                .map_err(Into::into),
-            Some(id) => {
-                let _revisions = self.revisions.lock().unwrap_or_else(|p| p.into_inner());
-                if let Some(expected) = expected
-                    && self.library.details(id)?.current_revision != expected
-                {
-                    return Err(ApiError::new(
-                        409,
-                        "saved-elsewhere",
-                        "Someone saved this project since you opened it. Reload it, or Save As a new project.",
-                    ));
-                }
-                let details = self.library.add_revision(id, &files, meta, by)?;
-                for entry in &self.cutters {
-                    lock(&entry.shared).job_updated(id, details.current_revision);
-                    self.persist_queue(&entry.id)?;
-                }
-                Ok(details)
-            }
-        }
     }
 
     /// Save preparation work, including unresolved questions. This trusted entry receives a

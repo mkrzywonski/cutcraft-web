@@ -4,6 +4,11 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.28.2 — 2026-12-02
+
+- Fixed: restoring a backup failed with "revision 1 isn't complete" when it held a project saved in the app, because each saved revision also keeps a small receipt file.
+- Removed the way the old CutCraft desktop app sent a prepared job to cameo-pi: the `job_send` AI tool and `POST /api/v1/jobs`. Projects reach the library through Save and Save As.
+
 ## 0.28.1 — 2026-12-02
 
 - CutCraft-Web's messages, MCP server name and certificate no longer say cameo-pi. The server answers to `cutcraft.local` (plus this machine's `<hostname>.local` and `localhost`, as before), and its default data folder is `/var/lib/cutcraft-web` when installed as a service, otherwise `./cutcraft-web-data`.
