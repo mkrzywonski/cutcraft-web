@@ -42,7 +42,7 @@ Select your mat in the right panel. Edit > Mats manages mat profiles. Check the 
 
 For an offcut, enable the piece-of-material option in Media, enter its dimensions and position, and place it on the mat accordingly. The yellow rectangle represents that piece. Drag it to move it; drag its corner or edge handles to resize it. Its opposite edges stay fixed.
 
-Drag the design to position it. Drag any design corner to resize it with linked proportions; the opposite corner stays fixed. Double-click a displayed dimension to type a length. You can enter units explicitly, for example 1.5 in or 40 mm. Position, rotation and size also have controls in the right panel. Undo reverses a completed gesture in one step.
+Drag the design to position it. Drag any design corner to resize it with linked proportions; the opposite corner stays fixed. Double-click a displayed dimension to type a length. You can enter units explicitly, for example 1.5 in or 40 mm. Drag the round handle above the design to turn it about its centre; the angle shows while you drag, in whole degrees, or 15° steps with Shift held. Artwork size in the right panel has Rotation for an exact angle and Turn 90°; position has controls under Cut lines. Undo reverses a completed gesture in one step.
 
 Snap to grid helps align positions and dimensions. Fit design to mat sizes and places the design inside the available cutting area. Check that the intended cut fits both the usable mat area and your piece of material. Cutting aids add a weeding box, weed lines or layering marks; inspect their space requirements too.
 

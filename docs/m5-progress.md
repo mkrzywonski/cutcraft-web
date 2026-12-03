@@ -17,6 +17,7 @@ Claude builds M5 on `claude/m5` (developer, 2026-12-01). It starts from the fina
   - Tapping a field opens the iOS keyboard.
 - **0.26.1:** the window-size rule (#215). `/` always opens the workspace.
 - **0.27.1:** a sideways phone's Cut Preview gets about twice the height; the 360 px top bar fits; the Preview key is drawn.
+- **0.28.4:** the rotate handle turns the design live with its angle shown; Rotation and Turn 90° are under Artwork size and keep the centre (developer, 2026-12-03).
 - **0.28.3:** the phone cut screen is one view (mat on top, steps under or beside); the Preview key wraps (developer, 2026-12-03).
 - **0.28.2:** job upload removed; a backup holding projects saved in the app restores.
 - **0.28.1:** CutCraft-Web names throughout; a cameo-pi (schema 1) backup folder is refused.

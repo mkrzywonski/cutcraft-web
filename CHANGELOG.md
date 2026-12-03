@@ -4,6 +4,11 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.28.4 — 2026-12-03
+
+- Cut Preview's rotate handle shows the turn while you drag it: the design, its box and the handle turn with the pointer, with the angle beside the handle. It turns in whole degrees, or 15° steps with Shift, about the design's centre.
+- Rotation (type an exact angle) and Turn 90° moved to Artwork size, beside Width and Height. Both now turn the design about its centre, as the handle does, rather than about its top-left corner.
+
 ## 0.28.3 — 2026-12-03
 
 - On a phone, Cut and Test Cut are one screen again: the mat, its key and the cut's progress on top, with the cut steps under them (beside them on a sideways phone). The separate Mat and Cut tabs are gone.

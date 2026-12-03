@@ -13,6 +13,15 @@ pub struct CanvasDrag {
     size: [f64; 2],
     angle: f64,
     scale: f32,
+    /// Rotate: the design's centre on screen when the drag began.
+    pivot: Pos2,
+    /// Rotate: where the pointer took the handle, from the design's centre, in screen points.
+    grab: Vec2,
+    /// Rotate: where the pointer is now, from the design's centre. Read from the pointer itself:
+    /// drag deltas leave out the first few points before egui calls it a drag.
+    now: Vec2,
+    /// Rotate: Shift is held, so the angle moves in 15° steps.
+    coarse: bool,
     incarnation: String,
     revision: u64,
 }
@@ -82,6 +91,20 @@ fn highlight_bounds(
     })
 }
 impl Desktop {
+    /// `sheet.place` parameters turning the design to `degrees` about its centre: the engine
+    /// keeps the turned box's top-left at the offset, so the offset moves with the turn.
+    pub(crate) fn turn_to(&self, degrees: f64) -> serde_json::Value {
+        let angle = degrees.rem_euclid(360.);
+        let placement = &self.remote.snapshot.ui.sheet["placement"];
+        let Some(size) = self.remote.snapshot.ui.size_mm else {
+            return json!({ "rotate": angle });
+        };
+        let before = turned_half(size, number(&placement["rotation_deg"]));
+        let after = turned_half(size, angle);
+        let [x, y] = [0, 1]
+            .map(|axis| micro(number(&placement["offset_mm"][axis]) + before[axis] - after[axis]));
+        json!({ "rotate": angle, "x": x, "y": y })
+    }
     fn preview_change(&self) -> Option<(String, [f64; 4], [f64; 4])> {
         if self.screen() != "mat" {
             return None;
@@ -173,6 +196,15 @@ impl Desktop {
                 .request_repaint_after(std::time::Duration::from_millis(30));
         }
         let change = self.preview_change();
+        // While the rotate handle is dragged: the centre, the angle so far and the new angle.
+        let turning = self
+            .drag_start
+            .as_ref()
+            .filter(|d| d.kind == "rotate" && self.screen() == "mat")
+            .map(|d| {
+                let angle = d.turned();
+                (d.centre_mm(), (angle - d.angle).to_radians(), angle)
+            });
         if matches!(self.screen(), "cut" | "test-cut") && self.remote.geometry.mat.is_none() {
             ui.centered_and_justified(|ui| {
                 ui.label(if self.cut_busy() {
@@ -590,6 +622,7 @@ impl Desktop {
                                     .map(|(_, old, new)| {
                                         map_bounds([f64::from(p[0]), f64::from(p[1])], *old, *new)
                                     })
+                                    .map(|q| turning.map_or(q, |(c, by, _)| turn_about(q, c, by)))
                                     .unwrap_or([f64::from(p[0]), f64::from(p[1])])
                             } else {
                                 [f64::from(p[0]), f64::from(p[1])]
@@ -694,12 +727,49 @@ impl Desktop {
                     } else {
                         Color32::from_rgb(35, 105, 180)
                     };
-                    painter.rect_stroke(r, 0, Stroke::new(1., ink), StrokeKind::Outside);
+                    // Turning: the box and its handle turn with the design, and the angle shows.
+                    let turning = turning.filter(|_| self.target == "design");
+                    if let Some((c, by, angle)) = turning {
+                        let centre = point(c[0], c[1]);
+                        let (sin, cos) = (by as f32).sin_cos();
+                        let turn = |q: Pos2| {
+                            let v = q - centre;
+                            centre + Vec2::new(v.x * cos - v.y * sin, v.x * sin + v.y * cos)
+                        };
+                        let corners = [
+                            r.left_top(),
+                            r.right_top(),
+                            r.right_bottom(),
+                            r.left_bottom(),
+                        ];
+                        painter.add(egui::Shape::closed_line(
+                            corners.map(turn).to_vec(),
+                            Stroke::new(1., ink),
+                        ));
+                        let top = turn(r.center_top());
+                        let handle = turn(r.center_top() - Vec2::new(0., 22.));
+                        painter.line_segment([top, handle], Stroke::new(1., ink));
+                        painter.circle_filled(handle, 5., ink);
+                        let caption = format!("{angle:.0}°");
+                        let at = handle + (handle - centre).normalized() * 14.;
+                        let galley = painter.layout_no_wrap(
+                            caption,
+                            egui::FontId::proportional(13.),
+                            Color32::WHITE,
+                        );
+                        let label = egui::Align2::CENTER_CENTER
+                            .anchor_size(at, galley.size())
+                            .expand2(Vec2::new(5., 2.));
+                        painter.rect_filled(label, 3, ink);
+                        painter.galley(label.min + Vec2::new(5., 2.), galley, Color32::WHITE);
+                    } else {
+                        painter.rect_stroke(r, 0, Stroke::new(1., ink), StrokeKind::Outside);
+                    }
                     self.controls.insert(
                         "Selected bounds".into(),
                         [r.min.x, r.min.y, r.max.x, r.max.y],
                     );
-                    if self.target != "test spot" {
+                    if self.target != "test spot" && turning.is_none() {
                         let handles = if self.target == "media" {
                             vec![
                                 ("nw", r.left_top()),
@@ -727,7 +797,7 @@ impl Desktop {
                             );
                         }
                     }
-                    if self.target == "design" {
+                    if self.target == "design" && turning.is_none() {
                         let p = r.center_top() - Vec2::new(0., 22.);
                         painter.line_segment([r.center_top(), p], Stroke::new(1., ink));
                         painter.circle_stroke(p, 5., Stroke::new(2., ink));
@@ -749,7 +819,10 @@ impl Desktop {
                             r.left_center() - Vec2::new(12., 0.),
                             egui::Align2::RIGHT_CENTER,
                         ),
-                    ] {
+                    ]
+                    .into_iter()
+                    .filter(|_| turning.is_none())
+                    {
                         let value = b[axis + 2] - b[axis];
                         let inches = self.remote.snapshot.ui.units == "inches";
                         let caption = if inches {
@@ -893,14 +966,24 @@ impl Desktop {
                         size: self.remote.snapshot.ui.size_mm.unwrap_or([1., 1.]),
                         angle: number(&sheet["placement"]["rotation_deg"]),
                         scale,
+                        pivot: r.center(),
+                        grab: p - r.center(),
+                        now: p - r.center(),
+                        coarse: false,
                         incarnation: self.remote.snapshot.incarnation.clone(),
                         revision: self.remote.snapshot.revision,
                     });
                 }
             }
         }
-        if self.drag_start.is_some() && response.dragged() {
-            self.drag_delta += response.drag_delta();
+        if let Some(drag) = self.drag_start.as_mut() {
+            drag.coarse = ui.input(|i| i.modifiers.shift);
+            if let Some(pointer) = ui.input(|i| i.pointer.latest_pos()) {
+                drag.now = pointer - drag.pivot;
+            }
+            if response.dragged() {
+                self.drag_delta += response.drag_delta();
+            }
         }
         if response.drag_stopped() {
             if let Some(drag) = self.drag_start.take() {
@@ -943,6 +1026,22 @@ pub(crate) fn colour(hex: &str) -> Color32 {
 }
 
 impl CanvasDrag {
+    /// The design's centre on the mat, which a turn keeps in place.
+    fn centre_mm(&self) -> [f64; 2] {
+        let [hw, hh] = turned_half(self.size, self.angle);
+        [
+            self.mat_origin[0] + self.offset[0] + hw,
+            self.mat_origin[1] + self.offset[1] + hh,
+        ]
+    }
+    /// The angle the handle has been turned to: the pointer's angle about the centre, in whole
+    /// degrees (15° steps with Shift), clockwise as the mat is drawn.
+    fn turned(&self) -> f64 {
+        let now = self.now;
+        let turn = f64::from(now.y.atan2(now.x) - self.grab.y.atan2(self.grab.x)).to_degrees();
+        let step = if self.coarse { 15. } else { 1. };
+        (((self.angle + turn) / step).round() * step).rem_euclid(360.)
+    }
     fn fixed_corner(&self) -> &'static str {
         match self.kind.as_str() {
             "nw" => "se",
@@ -1084,9 +1183,14 @@ impl CanvasDrag {
         } else if self.target == "test spot" {
             ("sheet.test_spot", json!({"x_mm":x,"y_mm":y}))
         } else if self.kind == "rotate" {
+            // The engine turns the design about its centre and then puts the turned box's
+            // top-left at the offset: move the offset so the centre stays where it was.
+            let angle = self.turned();
+            let [cx, cy] = self.centre_mm();
+            let [hw, hh] = turned_half(self.size, angle);
             (
                 "sheet.place",
-                json!({"rotate":(self.angle+delta.x as f64*0.5).rem_euclid(360.)}),
+                json!({"rotate":angle,"x":micro(cx-self.mat_origin[0]-hw),"y":micro(cy-self.mat_origin[1]-hh)}),
             )
         } else if self.kind == "move" {
             ("sheet.place", json!({"x":x,"y":y}))
@@ -1106,6 +1210,28 @@ impl CanvasDrag {
         }
     }
 }
+/// To a thousandth of a millimetre, so sines and cosines leave no noise in the project.
+pub(crate) fn micro(mm: f64) -> f64 {
+    (mm * 1000.).round() / 1000.
+}
+
+/// Half the width and height of a `size` box turned by `degrees` about its centre.
+pub(crate) fn turned_half(size: [f64; 2], degrees: f64) -> [f64; 2] {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (sin, cos) = (sin.abs(), cos.abs());
+    [
+        (size[0] * cos + size[1] * sin) / 2.,
+        (size[0] * sin + size[1] * cos) / 2.,
+    ]
+}
+
+/// `p` turned by `radians` about `centre`, clockwise as the mat is drawn (y down).
+fn turn_about(p: [f64; 2], centre: [f64; 2], radians: f64) -> [f64; 2] {
+    let (sin, cos) = radians.sin_cos();
+    let [x, y] = [p[0] - centre[0], p[1] - centre[1]];
+    [centre[0] + x * cos - y * sin, centre[1] + x * sin + y * cos]
+}
+
 fn map_bounds(p: [f64; 2], old: [f64; 4], new: [f64; 4]) -> [f64; 2] {
     [
         new[0] + (p[0] - old[0]) * (new[2] - new[0]) / (old[2] - old[0]).max(1e-9),
@@ -1400,9 +1526,48 @@ mod tests {
             size: [100., 50.],
             angle: 0.,
             scale: 2.,
+            pivot: Pos2::ZERO,
+            grab: Vec2::new(0., -50.),
+            now: Vec2::new(0., -50.),
+            coarse: false,
             incarnation: "i".into(),
             revision: 4,
         }
+    }
+    #[test]
+    fn typing_a_rotation_turns_about_the_centre() {
+        let mut desktop = Desktop::default();
+        desktop.remote.snapshot.ui.size_mm = Some([100., 50.]);
+        desktop.remote.snapshot.ui.sheet =
+            json!({"placement":{"offset_mm":[2.,3.],"rotation_deg":0.}});
+        // 100 × 50 with its top-left at (2, 3): centred at (52, 28). Turned, it is 50 × 100.
+        assert_eq!(desktop.turn_to(90.), json!({"rotate":90.,"x":27.,"y":-22.}));
+        assert_eq!(desktop.turn_to(-90.)["rotate"], json!(270.));
+        assert_eq!(desktop.turn_to(360.), json!({"rotate":0.,"x":2.,"y":3.}));
+    }
+    #[test]
+    fn the_rotate_handle_follows_the_pointer_and_keeps_the_centre() {
+        let mut d = drag("design", "rotate");
+        // Grabbed straight above the centre; moved to straight right of it: a quarter turn.
+        d.now = Vec2::new(50., 0.);
+        assert_eq!(d.turned(), 90.);
+        let (id, p) = d.command(Vec2::ZERO, None);
+        assert_eq!(id, "sheet.place");
+        // A 100 × 50 design centred at (60, 45) on the mat: turned, it is 50 × 100.
+        assert_eq!(d.centre_mm(), [60., 45.]);
+        assert_eq!(p, json!({"rotate":90.,"x":27.,"y":-22.}));
+        // Whole degrees, or 15° steps with Shift; the other way round is counted from 360.
+        d.now = Vec2::new(10.5, -50.);
+        assert_eq!(d.turned(), 12.);
+        d.coarse = true;
+        assert_eq!(d.turned(), 15.);
+        d.now = Vec2::new(-50., 0.);
+        assert_eq!(d.turned(), 270.);
+        let p = turn_about([70., 45.], [60., 45.], 90f64.to_radians());
+        assert!(
+            (p[0] - 60.).abs() < 1e-9 && (p[1] - 55.).abs() < 1e-9,
+            "{p:?}"
+        );
     }
     #[test]
     fn media_edge_handles_change_one_axis_and_keep_the_opposite_edge_fixed() {

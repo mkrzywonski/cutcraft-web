@@ -342,6 +342,15 @@ impl Desktop {
                     ui.label("Linked proportions");
                     self.length_field(ui, "Width", w, "design.size", "width_mm");
                     self.length_field(ui, "Height", h, "design.size", "height_mm");
+                    // Turning keeps the design's centre where it is, as the mat's handle does.
+                    let angle = number(&self.remote.snapshot.ui.sheet["placement"]["rotation_deg"]);
+                    ui.horizontal(|ui| {
+                        self.value_field(ui, "Rotation °", angle, "sheet.place", "rotate", None);
+                        if self.button(ui, "Turn 90°", !self.remote.pending) {
+                            let params = self.turn_to(angle + 90.);
+                            self.command("sheet.place", params);
+                        }
+                    });
                     ui.horizontal_wrapped(|ui| {
                         self.action_button(
                             ui,
@@ -587,13 +596,8 @@ impl Desktop {
                     "sheet.place",
                     "y",
                 );
-                let angle = number(&sheet["placement"]["rotation_deg"]);
-                self.value_field(ui, "Rotation °", angle, "sheet.place", "rotate", None);
                 ui.horizontal_wrapped(|ui| {
                     self.action_button(ui, "Start corner", "sheet.place", json!({"corner":true}));
-                    if self.button(ui, "Turn 90°", !self.remote.pending) {
-                        self.command("sheet.place", json!({"rotate":(angle+90.)%360.}));
-                    }
                     if self.button(ui, "Centre on material", !self.remote.pending)
                         && let Some(b) = self.remote.geometry.art_box_mm
                     {
@@ -716,6 +720,7 @@ impl Desktop {
                     if (n-value).abs()>0.0001 {
                         let mut params = json!({key:n});
                         if length.is_none() && key != "rotate" {params = json!({key:n as i64});}
+                        if key=="rotate" {params=self.turn_to(n);}
                         if command=="sheet.piece" && matches!(key,"width_mm"|"height_mm") {
                             let piece=&self.remote.snapshot.ui.sheet["piece_mm"];
                             params=json!({"width_mm":if key=="width_mm"{n}else{piece[0].as_f64().unwrap_or(250.)},"height_mm":if key=="height_mm"{n}else{piece[1].as_f64().unwrap_or(250.)}});
