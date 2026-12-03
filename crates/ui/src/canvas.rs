@@ -1532,38 +1532,54 @@ pub(crate) enum Legend {
 }
 
 pub(crate) fn legend(ui: &mut Ui, sample: Legend, label: &str) {
-    // Sample and words stay together when the key wraps.
-    ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(18., 12.), egui::Sense::hover());
-        let painter = ui.painter_at(rect);
-        let (left, right, middle) = (rect.left_center(), rect.right_center(), rect.center());
-        match sample {
-            Legend::Line(colour) => {
-                painter.line_segment([left, right], egui::Stroke::new(2., colour));
+    // Sample and words stay together when the key wraps. The pair asks for its own width only:
+    // `ui.horizontal` would ask for the rest of the row, so a wrapping row could never wrap and
+    // a long key would widen everything under it (the phone's Cut Preview mat went off screen).
+    let words = egui::WidgetText::from(label).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Body,
+    );
+    let size = egui::vec2(
+        18. + ui.spacing().item_spacing.x + words.size().x,
+        words.size().y.max(12.),
+    );
+    ui.allocate_ui_with_layout(
+        size,
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(18., 12.), egui::Sense::hover());
+            let painter = ui.painter_at(rect);
+            let (left, right, middle) = (rect.left_center(), rect.right_center(), rect.center());
+            match sample {
+                Legend::Line(colour) => {
+                    painter.line_segment([left, right], egui::Stroke::new(2., colour));
+                }
+                Legend::Dashed(colour) => {
+                    painter.extend(egui::Shape::dashed_line(
+                        &[left, right],
+                        egui::Stroke::new(1.2, colour),
+                        3.,
+                        2.,
+                    ));
+                }
+                Legend::Arrow(colour) => {
+                    painter.arrow(
+                        rect.center_bottom(),
+                        egui::vec2(0., -rect.height()),
+                        egui::Stroke::new(1.5, colour),
+                    );
+                }
+                Legend::Dot(colour) => {
+                    painter.circle_filled(middle, 3.5, colour);
+                }
             }
-            Legend::Dashed(colour) => {
-                painter.extend(egui::Shape::dashed_line(
-                    &[left, right],
-                    egui::Stroke::new(1.2, colour),
-                    3.,
-                    2.,
-                ));
-            }
-            Legend::Arrow(colour) => {
-                painter.arrow(
-                    rect.center_bottom(),
-                    egui::vec2(0., -rect.height()),
-                    egui::Stroke::new(1.5, colour),
-                );
-            }
-            Legend::Dot(colour) => {
-                painter.circle_filled(middle, 3.5, colour);
-            }
-        }
-        match sample {
-            Legend::Line(colour) => ui.colored_label(colour, label),
-            Legend::Dashed(_) => ui.label(label),
-            _ => ui.weak(label),
-        };
-    });
+            match sample {
+                Legend::Line(colour) => ui.colored_label(colour, label),
+                Legend::Dashed(_) => ui.label(label),
+                _ => ui.weak(label),
+            };
+        },
+    );
 }

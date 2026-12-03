@@ -959,12 +959,20 @@ impl Desktop {
     pub fn cutting(&mut self, ui: &mut Ui) {
         let test = self.screen() == "test-cut";
         if self.phone {
-            if self.phone_tab == crate::phone::PhoneTab::Controls {
+            // One screen, as on the desktop: the cut steps under the mat on an upright phone,
+            // beside it on a sideways one. The key and the cut's progress stay with the mat.
+            let size = ui.available_size();
+            let panel = if size.x > size.y {
+                egui::Panel::right("phone-cut-controls").default_size(size.x * 0.5)
+            } else {
+                egui::Panel::bottom("phone-cut-controls").default_size(size.y * 0.5)
+            };
+            panel.resizable(false).show(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt("cut controls")
+                    .auto_shrink(false)
                     .show(ui, |ui| self.cut_controls(ui, test));
-                return;
-            }
+            });
         } else {
             egui::Panel::right("loading-controls")
                 .default_size(370.)

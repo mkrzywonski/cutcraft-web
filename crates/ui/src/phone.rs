@@ -45,9 +45,6 @@ pub enum PhoneTab {
 impl Desktop {
     pub fn phone_frame(&mut self, root: &mut Ui) {
         let cutting = matches!(self.remote.snapshot.ui.screen.as_str(), "cut" | "test-cut");
-        if cutting && !matches!(self.phone_tab, PhoneTab::Preview | PhoneTab::Controls) {
-            self.phone_tab = PhoneTab::Controls;
-        }
         // The status line appears only when it has something to say.
         let status = !self.remote.connected
             || self.remote.pending
@@ -63,8 +60,9 @@ impl Desktop {
             return;
         }
         egui::Panel::top("phone-top").show(root, |ui| self.phone_top(ui, cutting));
-        if cutting || self.has_design() {
-            egui::Panel::bottom("phone-tabs").show(root, |ui| self.phone_tabs(ui, cutting));
+        // The cut screens are one view: the mat with the cut steps beside or under it.
+        if !cutting && self.has_design() {
+            egui::Panel::bottom("phone-tabs").show(root, |ui| self.phone_tabs(ui));
         }
         if status {
             egui::Panel::bottom("phone-status").show(root, |ui| self.status(ui));
@@ -182,34 +180,20 @@ impl Desktop {
         }
     }
 
-    fn phone_tabs(&mut self, ui: &mut Ui, cutting: bool) {
+    fn phone_tabs(&mut self, ui: &mut Ui) {
         let issues = self.remote.snapshot.design.as_ref().map_or(0, |d| d.issues);
         let controls = if issues > 0 {
             format!("Controls ({issues})")
         } else {
             "Controls".to_owned()
         };
-        let tabs: Vec<(PhoneTab, String)> = if cutting {
-            vec![
-                (PhoneTab::Preview, "Mat".into()),
-                (
-                    PhoneTab::Controls,
-                    if self.screen() == "test-cut" {
-                        "Test Cut".into()
-                    } else {
-                        "Cut".into()
-                    },
-                ),
-            ]
-        } else {
-            vec![
-                (PhoneTab::Artwork, "Artwork".into()),
-                (PhoneTab::Lines, "Cut lines".into()),
-                (PhoneTab::Overlay, "Overlay".into()),
-                (PhoneTab::Preview, "Preview".into()),
-                (PhoneTab::Controls, controls),
-            ]
-        };
+        let tabs: Vec<(PhoneTab, String)> = vec![
+            (PhoneTab::Artwork, "Artwork".into()),
+            (PhoneTab::Lines, "Cut lines".into()),
+            (PhoneTab::Overlay, "Overlay".into()),
+            (PhoneTab::Preview, "Preview".into()),
+            (PhoneTab::Controls, controls),
+        ];
         let gap = 4.;
         ui.spacing_mut().item_spacing.x = gap;
         // The tab, not its text, sets the width: five tabs must fit a 360-point phone.
@@ -262,6 +246,26 @@ mod tests {
         let mut desktop = Desktop::default();
         desktop.remote.connected = true;
         frame_at(&mut desktop, width, 844.)
+    }
+
+    #[test]
+    fn the_cut_screen_shows_the_mat_and_the_cut_steps_together_without_tabs() {
+        for (width, height) in [(393., 852.), (852., 393.)] {
+            let mut desktop = Desktop::default();
+            desktop.remote.connected = true;
+            desktop.remote.snapshot.ui.screen = "cut".into();
+            desktop.remote.geometry.mat = Some(Default::default());
+            let controls = frame_at(&mut desktop, width, height);
+            assert!(
+                controls.iter().any(|c| c == "Preview canvas"),
+                "{controls:?}"
+            );
+            assert!(controls.iter().any(|c| c == "Start"), "{controls:?}");
+            assert!(
+                !controls.iter().any(|c| c.starts_with("Phone tab")),
+                "{controls:?}"
+            );
+        }
     }
 
     #[test]

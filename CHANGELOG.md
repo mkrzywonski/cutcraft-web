@@ -4,6 +4,11 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.28.3 — 2026-12-03
+
+- On a phone, Cut and Test Cut are one screen again: the mat, its key and the cut's progress on top, with the cut steps under them (beside them on a sideways phone). The separate Mat and Cut tabs are gone.
+- Fixed: on a phone, Cut Preview's mat hung off the right edge. The key above it didn't wrap, which widened the view.
+
 ## 0.28.2 — 2026-12-02
 
 - Fixed: restoring a backup failed with "revision 1 isn't complete" when it held a project saved in the app, because each saved revision also keeps a small receipt file.
