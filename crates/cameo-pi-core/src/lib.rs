@@ -2,7 +2,6 @@
 //! Everything that decides whether a cutter may move lives here, shared by the web interface,
 //! the protocol and MCP (spec §5).
 
-pub mod adjust;
 pub mod backup;
 pub mod cutter;
 #[cfg(any(test, feature = "fixtures"))]

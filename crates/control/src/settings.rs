@@ -473,37 +473,7 @@ struct RecentFile {
     paths: Vec<String>,
 }
 
-/// Paired cameo-pi stations (spec §5.11). The keys are secrets: the file is written readable by
-/// its owner only, and never shown.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StationsFile {
-    schema_version: u32,
-    stations: Vec<cutcraft_station::Credentials>,
-}
-
 impl SettingsStore {
-    pub fn load_stations(&self) -> Result<Vec<cutcraft_station::Credentials>, String> {
-        match self.read::<StationsFile>("stations.json")? {
-            Some(file) if file.schema_version == 1 => Ok(file.stations),
-            Some(_) => {
-                Err("stations.json was written by an unsupported version of CutCraft.".into())
-            }
-            None => Ok(Vec::new()),
-        }
-    }
-
-    /// Saved through a temporary file, which is created readable by its owner only.
-    pub fn save_stations(&self, stations: &[cutcraft_station::Credentials]) -> Result<(), String> {
-        self.write(
-            "stations.json",
-            &StationsFile {
-                schema_version: 1,
-                stations: stations.to_vec(),
-            },
-        )
-    }
-
     /// A file beside `settings.json`, or none for a detached store. The material and mat lists
     /// are in the shared folder when there is one.
     fn sibling(&self, name: &str) -> Option<PathBuf> {

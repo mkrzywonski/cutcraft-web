@@ -17,6 +17,8 @@ Claude builds M5 on `claude/m5` (developer, 2026-12-01). It starts from the fina
   - Tapping a field opens the iOS keyboard.
 - **0.26.1:** the window-size rule (#215). `/` always opens the workspace.
 - **0.27.1:** a sideways phone's Cut Preview gets about twice the height; the 360 px top bar fits; the Preview key is drawn.
+- **0.28.0:** pairing, the `station_*` commands, `cut_send`, `cut_confirm_fresh`, `device: remote`,
+  Adjust and the catalog sync are removed, with `crates/station`.
 - **0.27.0:** the Library, Cutters and Settings screens in egui (#216), with the first-user setup,
   users, AI keys and the library backup. `/station`, its pages, its script and its browser
   check are removed; `/` redirects to `/desktop`. Not carried over: queueing a library project
@@ -53,12 +55,12 @@ Done in 0.27.0: every item below is in egui, in both arrangements, and `/station
 4. ~~Cutters in egui~~ (0.27.0).
 5. **Remove what only served cameo-pi** (the `/station` pages are gone in 0.27.0) (developer, 2026-12-02: it was an unreleased experiment;
    carry nothing for it):
-   - the `/station` pages: `app.js`, `app.css`, `index.html` and their route;
-   - its cut flow's endpoints: `jobs/:id/adjust(/preview)`, and `catalog` (the Adjust lists that
-     the desktop app synced);
-   - pairing the desktop app with a Pi: `/api/v1/pair*`, the `crates/station` client, the
-     registry's `station_*`, `cut_send`, `cut_confirm_fresh` and `device: remote`, and their
-     entries in `docs/help/mcp.md`. AI-key pairing for MCP stays if MCP clients use it; check first;
+   - ~~the `/station` pages~~ (0.27.0);
+   - ~~Adjust, `catalog`, pairing, `crates/station`, the registry's `station_*`, `cut_send`,
+     `cut_confirm_fresh` and `device: remote`~~ (0.28.0). No MCP client used pairing; AI tools
+     use keys made in Settings;
+   - **to ask:** `job_send` and `POST /api/v1/jobs` store a sheet "as CutCraft makes them"
+     (project plus CutPlan), which only the desktop app sent to a Pi. Tests use it as a fixture;
    - user-visible "cameo-pi" text, and the names `cameo-pi` (the server package) and
      `cameo-pi-core` (the crate), which become CutCraft-Web names;
    - backup schemas 1 and 2 on restore, if the code still accepts them.

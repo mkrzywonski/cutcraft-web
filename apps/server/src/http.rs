@@ -24,7 +24,7 @@ use tokio::sync::broadcast;
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::BroadcastStream;
 
-use crate::keys::{Collect, random_hex};
+use crate::keys::random_hex;
 use crate::service::{ApiError, Service, StartBody, Upload};
 use crate::users::{AuthError, Identity, Role};
 
@@ -124,8 +124,7 @@ impl Caller {
     }
 }
 
-/// Routes anyone may use, logged in or not: the login page and its files, logging in, and pairing
-/// bootstrap (which grants nothing by itself, spec §14.1).
+/// Routes anyone may use, logged in or not: the app's page and its files, and logging in.
 fn public(method: &Method, path: &str) -> bool {
     matches!(
         (method.as_str(), path),
@@ -140,7 +139,6 @@ fn public(method: &Method, path: &str) -> bool {
                 | "/desktop/pkg/cutcraft_ui_bg.wasm"
         ) | ("POST", "/api/v1/login")
     ) || (method == Method::GET && path.starts_with("/desktop/assets/"))
-        || matches!(path, "/api/v1/pair" | "/api/v1/pair/collect")
 }
 
 /// Routes a session that must change its password may still use.
@@ -168,7 +166,7 @@ pub(crate) fn identify(app: &App, key: Option<&str>, session: Option<&str>) -> R
             return Err(ApiError::new(
                 401,
                 "bad-key",
-                "This program's access key isn't valid; pair it again.",
+                "This program's access key isn't valid; make a new one in Settings → AI tools.",
             ));
         };
         return Ok(match (users.identify(None), found.user) {
@@ -250,8 +248,7 @@ async fn guard(State(app): State<App>, mut request: Request, next: Next) -> Resp
         _ => {}
     }
 
-    if key.is_none() && changes && !matches!(path.as_str(), "/api/v1/pair" | "/api/v1/pair/collect")
-    {
+    if key.is_none() && changes {
         let host = headers.get(header::HOST).and_then(|h| h.to_str().ok());
         let origin = headers
             .get(header::ORIGIN)
@@ -407,9 +404,6 @@ pub fn router(app: App) -> Router {
         )
         .route("/api/v1/jobs/{id}", get(job).patch(edit).delete(delete_job))
         .route("/api/v1/jobs/{id}/move", post(move_job))
-        .route("/api/v1/jobs/{id}/adjust", post(adjust_save))
-        .route("/api/v1/jobs/{id}/adjust/preview", post(adjust_preview))
-        .route("/api/v1/catalog", get(catalog_get).put(catalog_put))
         .route(
             "/api/v1/jobs/{id}/revisions/{n}/{what}",
             get(download).layer(middleware::from_fn_with_state(
@@ -417,10 +411,6 @@ pub fn router(app: App) -> Router {
                 crate::design::preview_capacity,
             )),
         )
-        .route("/api/v1/pair", post(pair))
-        .route("/api/v1/pair/collect", post(collect))
-        .route("/api/v1/pair/waiting", get(waiting))
-        .route("/api/v1/pair/decide", post(decide))
         .route("/api/v1/keys", get(keys).post(create_key))
         .route("/api/v1/me", get(me))
         .route("/api/v1/me/password", post(change_password))
@@ -1218,7 +1208,7 @@ async fn create_key(
         return Err(ApiError::new(
             403,
             "browser-only",
-            "Keys are made on cameo-pi's web page.",
+            "Keys are made in Settings → AI tools.",
         ));
     }
     let user = caller.user().map(|name| {
@@ -1238,141 +1228,6 @@ async fn create_key(
         )
         .map_err(|e| ApiError::new(500, "storage", e.to_string()))?;
     Ok(Json(json!({ "key": key, "name": name })))
-}
-
-#[derive(Deserialize)]
-struct AdjustBody {
-    /// The revision being adjusted.
-    revision: u32,
-    #[serde(default)]
-    adjustments: cameo_pi_core::adjust::Adjustments,
-    #[serde(default)]
-    key: Option<String>,
-}
-
-/// Adjust's preview: the cut the changes would make, stored nowhere.
-async fn adjust_preview(
-    State(app): State<App>,
-    Path(id): Path<String>,
-    Json(body): Json<AdjustBody>,
-) -> Result<Json<Value>> {
-    blocking(move || {
-        Ok(Json(app.service.adjust_preview(
-            &id,
-            body.revision,
-            &body.adjustments,
-        )?))
-    })
-    .await
-}
-
-/// Adjust's Save: the job's new revision.
-async fn adjust_save(
-    State(app): State<App>,
-    Path(id): Path<String>,
-    axum::Extension(caller): axum::Extension<Caller>,
-    Json(body): Json<AdjustBody>,
-) -> Result<Json<Value>> {
-    blocking(move || {
-        let key = body.key.unwrap_or_else(|| random_hex(16));
-        let details =
-            app.service
-                .adjust_save(&id, body.revision, &body.adjustments, key, &by(&caller))?;
-        Ok(Json(json!(details)))
-    })
-    .await
-}
-
-/// CutCraft's material and mat lists, as last sent.
-async fn catalog_get(State(app): State<App>) -> Json<Value> {
-    let mut value = json!(app.service.catalog());
-    // The standard mats work without CutCraft's list.
-    value["standard_mats"] = json!(
-        cutcraft_job::MatProfile::presets()
-            .into_iter()
-            .filter(|m| m.class != cutcraft_job::Mat::Roll)
-            .map(|m| m.name)
-            .collect::<Vec<_>>()
-    );
-    Json(value)
-}
-
-/// A CutCraft sends its lists (spec §11): they replace the last ones.
-async fn catalog_put(
-    State(app): State<App>,
-    axum::Extension(caller): axum::Extension<Caller>,
-    Json(catalog): Json<cameo_pi_core::adjust::Catalog>,
-) -> Result<Json<Value>> {
-    // Each CutCraft's lists are kept apart, by its key; a page's are "page".
-    let key = caller
-        .key
-        .as_deref()
-        .and_then(|k| app.service.keys.check(k))
-        .map_or_else(|| "page".to_owned(), |k| k.id);
-    blocking(move || Ok(Json(app.service.set_catalog(catalog, &key)?))).await
-}
-
-#[derive(Deserialize)]
-struct PairBody {
-    name: String,
-}
-
-async fn pair(State(app): State<App>, Json(body): Json<PairBody>) -> Result<Json<Value>> {
-    let (secret, code) = app
-        .service
-        .keys
-        .request(&body.name)
-        .map_err(|e| ApiError::new(429, "too-many", e))?;
-    Ok(Json(json!({ "request_secret": secret, "code": code })))
-}
-
-#[derive(Deserialize)]
-struct CollectBody {
-    request_secret: String,
-}
-
-async fn collect(State(app): State<App>, Json(body): Json<CollectBody>) -> Result<Json<Value>> {
-    match app.service.keys.collect(&body.request_secret) {
-        Some(Collect::Key { key }) => Ok(Json(json!({ "state": "key", "key": key }))),
-        Some(other) => Ok(Json(json!(other))),
-        None => Err(ApiError::not_found()),
-    }
-}
-
-async fn waiting(State(app): State<App>) -> Json<Value> {
-    Json(json!(app.service.keys.waiting()))
-}
-
-#[derive(Deserialize)]
-struct DecideBody {
-    code: String,
-    allow: bool,
-}
-
-async fn decide(
-    State(app): State<App>,
-    axum::Extension(caller): axum::Extension<Caller>,
-    Json(body): Json<DecideBody>,
-) -> Result<Json<Value>> {
-    let user = caller.user().map(|name| {
-        let credentials = app.service.users.credentials(name).unwrap_or_default();
-        (name.to_owned(), credentials)
-    });
-    let found = app
-        .service
-        .keys
-        .decide(
-            &body.code,
-            body.allow,
-            &by(&caller),
-            user.as_ref().map(|(n, c)| (n.as_str(), c.as_str())),
-        )
-        .map_err(|e| ApiError::new(500, "storage", e.to_string()))?;
-    if found {
-        Ok(Json(json!({ "ok": true })))
-    } else {
-        Err(ApiError::not_found())
-    }
 }
 
 /// Admins see every key; a user sees their own.

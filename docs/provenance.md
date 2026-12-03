@@ -10,7 +10,7 @@ were licensed MIT OR Apache-2.0, as this repository is.
 | Here | From | At | Notes |
 |---|---|---|---|
 | `crates/job`, `crates/path`, `crates/device`, `crates/sim` | CutCraft `crates/…` | `5462a35` (1.4.2) | Code unchanged, comments edited (pronouns). The code is the same as at `b6aad51` (1.2.1), the commit cameo-pi pinned. |
-| `crates/import`, `crates/control`, `crates/station` | CutCraft `crates/…` | `5462a35` (1.4.2) | Help paths in `control` now point at `docs/help/`. |
+| `crates/import`, `crates/control`, `crates/station` | CutCraft `crates/…` | `5462a35` (1.4.2) | Help paths in `control` now point at `docs/help/`. `crates/station` (CutCraft's client for cameo-pi) was removed in 0.28.0. |
 | `docs/help/mcp.md`, `troubleshooting.md`, `design-guide.md` | CutCraft `docs/` | `5462a35` | Bundled help, included by `crates/control`. |
 | `docs/reference/cutcraft-spec.md` | CutCraft `docs/spec.md` | `5462a35` | Reference for the desktop layout (spec §9.2). Not this project's spec. |
 | `crates/cameo-pi-core` | cameo-pi `crates/core` | `d60d963` (0.23.0) | Its pin test now checks this file. |

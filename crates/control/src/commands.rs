@@ -417,13 +417,8 @@ struct JournalParams {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ConnectParams {
-    /// simulated (the default in development builds), cameo (the real cutter over USB) or
-    /// remote (a cutter on a paired cameo-pi).
+    /// simulated (the default in development builds) or cameo (the real cutter over USB).
     device: Option<crate::cutting::DeviceKind>,
-    /// remote: the paired cameo-pi's address (default: the only one paired).
-    station: Option<String>,
-    /// remote: the cutter's id on that Pi, from station.list (default: its only cutter).
-    cutter: Option<String>,
     /// Simulator scenario: normal (default), no-media, unload-mid-cut, disconnect-mid-cut,
     /// power-off-mid-cut, timeout-after-delivery, stall, slow-status, stale-status or slow-full-buffer.
     scenario: Option<String>,
@@ -444,45 +439,6 @@ struct WaitParams {
 struct LoadParams {
     /// What the simulated Cameo's Load button loads; none unloads.
     media: LoadMedia,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct StationAddressParams {
-    /// The Pi's name or address, as typed: cameo-pi.local, 10.0.0.5, pi.lan:8443.
-    address: String,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct StationLibraryParams {
-    /// The paired cameo-pi's address (default: the only one paired).
-    station: Option<String>,
-    /// The folder, from the library's top (default: the top).
-    #[serde(default)]
-    folder: Vec<String>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct StationOpenParams {
-    /// The paired cameo-pi's address (default: the only one paired).
-    station: Option<String>,
-    /// The job's id, from station.library.
-    job_id: String,
-    /// A revision (default: the job's current one).
-    revision: Option<u32>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct SendParams {
-    /// The paired cameo-pi's address (default: the connected one, else the only one paired).
-    station: Option<String>,
-    /// The library folder, from the top (default: CutCraft). Missing folders are made.
-    folder: Option<Vec<String>>,
-    /// The job's name (default: the design's file name).
-    name: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1359,86 +1315,6 @@ fn registry() -> Vec<Spec> {
             NoParams,
             "Forget that the sheet was cut (or interrupted), here and in the saved project."
         ),
-        spec!(
-            "station.pair",
-            "Add cameo-pi…",
-            None,
-            None,
-            DeviceQuery,
-            Nothing,
-            StationAddressParams,
-            "Ask a cameo-pi (network cut server) for access. Returns the code its web page shows; someone allows it there, and stations.pairing in app.status follows the answer. The Pi's certificate is pinned from here on."
-        ),
-        spec!(
-            "station.discover",
-            "Find cameo-pis",
-            None,
-            None,
-            DeviceQuery,
-            Nothing,
-            NoParams,
-            "Look for cameo-pis on the network (Bonjour, about 3 s): each one's name, the address to pair with, and whether it's paired already."
-        ),
-        spec!(
-            "station.list",
-            "cameo-pi cutters",
-            None,
-            None,
-            DeviceQuery,
-            Nothing,
-            NoParams,
-            "Look at every paired cameo-pi: its version and its cutters (ids for device.connect), or why it can't be reached."
-        ),
-        spec!(
-            "station.forget",
-            "Forget cameo-pi",
-            None,
-            None,
-            Edit,
-            Nothing,
-            StationAddressParams,
-            "Forget a paired cameo-pi and its key, or cancel a pairing request to it."
-        ),
-        spec!(
-            "station.library",
-            "cameo-pi library",
-            None,
-            None,
-            DeviceQuery,
-            Nothing,
-            StationLibraryParams,
-            "One folder of a paired cameo-pi's job library: its folders and jobs."
-        ),
-        spec!(
-            "station.open",
-            "Open From cameo-pi…",
-            None,
-            None,
-            DeviceQuery,
-            Nothing,
-            StationOpenParams,
-            "Open a job's CutCraft project from a cameo-pi's library, to prepare it again or change it. It's saved in the settings folder's cameo-pi-projects; cutting or sending it adds a new revision of that job."
-        ),
-        spec!(
-            "cut.confirm_fresh",
-            "It has fresh material",
-            None,
-            None,
-            DeviceQuery,
-            Nothing,
-            NoParams,
-            "On a cameo-pi cutter whose loaded mat the Pi didn't see going in (device.status mat_unconfirmed): confirm it has fresh material, so it can be cut on. Only when the person says so; a mat that was cut on is refused."
-        ),
-        spec!(
-            "cut.send",
-            "Send to cameo-pi…",
-            None,
-            None,
-            DeviceQuery,
-            Design,
-            SendParams,
-            "Store the prepared sheet (the project and its cut plan) in a cameo-pi's library without cutting. Sending a design that's already there by that name adds a new revision of it."
-        ),
     ]
 }
 
@@ -1617,18 +1493,14 @@ impl Controller {
         spec: &Spec,
         before: Option<Arc<OpenDesign>>,
     ) -> Result<(), CommandError> {
-        // A changed material or mat list goes to the paired cameo-pis (their Adjust uses it).
-        if spec.id.starts_with("materials.") || spec.id.starts_with("mats.") {
-            self.sync_catalog();
-        }
         let mut state = self
             .0
             .state
             .lock()
             .map_err(|_| CommandError::failed("Application state is unavailable."))?;
         match spec.id {
-            "design.open" | "design.close" | "project.open" | "station.open" => {
-                let project = matches!(spec.id, "project.open" | "station.open");
+            "design.open" | "design.close" | "project.open" => {
+                let project = spec.id == "project.open";
                 state.history.clear();
                 state.view.screen = Screen::SideBySide;
                 // A project opens saved; a design opens as a new, unsaved project.
@@ -2666,46 +2538,7 @@ impl Controller {
             }
             "device.connect" => {
                 let p: ConnectParams = decode(params)?;
-                self.device_connect(p.device, p.scenario, p.clock, p.station, p.cutter)
-            }
-            "station.pair" => {
-                let p: StationAddressParams = decode(params)?;
-                self.station_pair(&p.address)
-            }
-            "station.discover" => {
-                decode::<NoParams>(params)?;
-                self.station_discover()
-            }
-            "station.list" => {
-                decode::<NoParams>(params)?;
-                self.station_list()
-            }
-            "station.forget" => {
-                let p: StationAddressParams = decode(params)?;
-                self.station_forget(&p.address)
-            }
-            "station.library" => {
-                let p: StationLibraryParams = decode(params)?;
-                self.station_library(p.station.as_deref(), &p.folder)
-            }
-            "station.open" => {
-                let p: StationOpenParams = decode(params)?;
-                self.station_open(p.station.as_deref(), &p.job_id, p.revision)
-            }
-            "cut.confirm_fresh" => {
-                decode::<NoParams>(params)?;
-                if !self.is_remote() {
-                    return Err(CommandError::new(
-                        "disabled",
-                        "Only a cutter on cameo-pi needs this: a USB Cameo's mat is loaded at the cutter.",
-                    ));
-                }
-                self.remote_confirm_fresh()
-            }
-            "cut.send" => {
-                let p: SendParams = decode(params)?;
-                let design = self.design()?;
-                self.cut_send(&design, p.station.as_deref(), p.folder, p.name.as_deref())
+                self.device_connect(p.device, p.scenario, p.clock)
             }
             "device.disconnect" => {
                 decode::<NoParams>(params)?;
@@ -4162,20 +3995,7 @@ pub(crate) fn result_schema(id: &str) -> Value {
         }
         "materials.delete" => fields(&[("deleted", S, "The material removed.")]),
         "device.connect" => fields(&[
-            (
-                "device",
-                S,
-                "Simulated Cameo, Silhouette Cameo, or a cameo-pi cutter's name (on its Pi).",
-            ),
-            ("station", S, "remote: the cameo-pi's address."),
-            ("cutter", S, "remote: the cutter's id on the Pi."),
-            (
-                "online",
-                B,
-                "remote: the cutter is plugged in and answering.",
-            ),
-            ("practice", B, "remote: the Pi's practice cutter."),
-            ("remote", B, "A cutter on a cameo-pi."),
+            ("device", S, "Simulated Cameo or Silhouette Cameo."),
             (
                 "firmware",
                 S,
@@ -4196,61 +4016,6 @@ pub(crate) fn result_schema(id: &str) -> Value {
             ),
         ]),
         "device.disconnect" => fields(&[("disconnected", B, "The cutter was disconnected.")]),
-        "station.pair" => fields(&[
-            ("address", S, "The Pi's address, as given."),
-            (
-                "code",
-                S,
-                "The code the Pi's web page shows beside the request.",
-            ),
-            (
-                "fingerprint",
-                S,
-                "The Pi's certificate, pinned from here on.",
-            ),
-            ("state", S, "waiting, paired, denied, expired or failed."),
-            ("message", SN, "What to do, or why it failed."),
-        ]),
-        "station.discover" => fields(&[(
-            "found",
-            A,
-            "Each Pi found: name, address (to pass to station.pair), ips, paired.",
-        )]),
-        "station.list" => fields(&[(
-            "stations",
-            A,
-            "Each paired Pi: address, fingerprint, version, cutters (id, name, online, practice) or the error reaching it.",
-        )]),
-        "station.forget" => fields(&[
-            ("forgotten", S, "The address forgotten."),
-            (
-                "pairing_cancelled",
-                B,
-                "A pairing request to it was cancelled.",
-            ),
-        ]),
-        "station.library" => fields(&[
-            ("folder", A, "The folder listed."),
-            ("folders", A, "Its folders."),
-            ("jobs", A, "Its jobs: id, name, notes, revision, times_cut."),
-        ]),
-        "station.open" => fields(&[
-            ("path", S, "Where the project was saved and opened from."),
-            ("job_id", S, "The job it came from."),
-            ("revision", I, "Its revision."),
-        ]),
-        "cut.confirm_fresh" => fields(&[("answer", S, "What cameo-pi answered.")]),
-        "cut.send" => fields(&[
-            ("station", S, "The Pi it went to."),
-            (
-                "folder",
-                AN,
-                "The library folder; null for a new revision, which stays where its job is.",
-            ),
-            ("job_id", S, "The job on the Pi."),
-            ("name", S, "The job's name."),
-            ("revision", I, "Its revision: 1 for a new job."),
-        ]),
         "device.status" | "device.wait" => fields(&[
             ("device", SN, "The connected cutter, if any."),
             ("scenario", SN, "The simulator scenario."),
@@ -4276,11 +4041,6 @@ pub(crate) fn result_schema(id: &str) -> Value {
                 "test_areas_mm",
                 A,
                 "Where each test cut on the loaded mat is; the main cut and later tests keep clear.",
-            ),
-            (
-                "mat_unconfirmed",
-                B,
-                "A cameo-pi cutter's loaded mat wasn't seen going in: cut.confirm_fresh if it has fresh material.",
             ),
         ]),
         "device.load" => fields(&[("media", SN, "What is loaded now.")]),

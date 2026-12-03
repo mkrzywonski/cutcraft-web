@@ -206,7 +206,7 @@ async fn a_change_from_another_site_or_without_the_token_is_refused() {
 }
 
 #[tokio::test]
-async fn a_program_pairs_and_then_uses_its_key() {
+async fn a_program_uses_a_key_made_in_settings() {
     let h = harness();
     let request = |uri: &str, body: Value| {
         Request::builder()
@@ -217,22 +217,17 @@ async fn a_program_pairs_and_then_uses_its_key() {
             .body(Body::from(body.to_string()))
             .unwrap()
     };
-    // Bootstrap needs no key or token.
-    let (status, asked) = send(&h.app, request("/api/v1/pair", json!({"name": "CutCraft"}))).await;
-    assert_eq!(status, StatusCode::OK);
-    let secret = asked["request_secret"].as_str().unwrap().to_owned();
-    let collect = json!({ "request_secret": secret });
-    let (_, waiting) = send(&h.app, request("/api/v1/pair/collect", collect.clone())).await;
-    assert_eq!(waiting["state"], "waiting");
-
-    // Approving is a change from the page, with its token.
-    let decide = json!({"code": asked["code"], "allow": true});
-    let (status, _) = send(&h.app, page("POST", "/api/v1/pair/decide", decide)).await;
-    assert_eq!(status, StatusCode::OK);
-    let (_, got) = send(&h.app, request("/api/v1/pair/collect", collect.clone())).await;
-    let key = got["key"].as_str().unwrap().to_owned();
-    let (status, _) = send(&h.app, request("/api/v1/pair/collect", collect)).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "the key is handed out once");
+    // The old pairing routes are gone.
+    let (status, _) = send(&h.app, request("/api/v1/pair", json!({"name": "CutCraft"}))).await;
+    assert_ne!(status, StatusCode::OK);
+    // Making a key is a change from the page, with its token.
+    let (status, made) = send(
+        &h.app,
+        page("POST", "/api/v1/keys", json!({"name": "a program"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let key = made["key"].as_str().unwrap().to_owned();
 
     let with_key = |key: &str| {
         let mut r = request("/api/v1/cutters/practice/stop", json!({}));
@@ -915,45 +910,16 @@ async fn a_programs_key_belongs_to_its_user_and_ends_with_them() {
     );
     send(&h.app, add).await;
 
-    let bootstrap = |uri: &str, body: Value| {
-        Request::builder()
-            .method("POST")
-            .uri(uri)
-            .header(header::HOST, "cameo-pi.local")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(body.to_string()))
-            .unwrap()
-    };
-    let (_, asked) = send(
-        &h.app,
-        bootstrap("/api/v1/pair", json!({"name": "CutCraft"})),
-    )
-    .await;
-    // Without a login, nobody can approve.
-    let anonymous = page(
-        "POST",
-        "/api/v1/pair/decide",
-        json!({"code": asked["code"], "allow": true}),
-    );
+    // Without a login, nobody can make a key.
+    let anonymous = page("POST", "/api/v1/keys", json!({"name": "a program"}));
     assert_eq!(send(&h.app, anonymous).await.0, StatusCode::UNAUTHORIZED);
-    let approve = with_session(
-        page(
-            "POST",
-            "/api/v1/pair/decide",
-            json!({"code": asked["code"], "allow": true}),
-        ),
+    let make = with_session(
+        page("POST", "/api/v1/keys", json!({"name": "a program"})),
         &sam,
     );
-    assert_eq!(send(&h.app, approve).await.0, StatusCode::OK);
-    let (_, got) = send(
-        &h.app,
-        bootstrap(
-            "/api/v1/pair/collect",
-            json!({"request_secret": asked["request_secret"]}),
-        ),
-    )
-    .await;
-    let key = got["key"].as_str().unwrap().to_owned();
+    let (status, made) = send(&h.app, make).await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let key = made["key"].as_str().unwrap().to_owned();
     let with_key = || {
         let mut r = get("/api/v1/state", "cameo-pi.local");
         r.headers_mut().insert(
@@ -1433,18 +1399,15 @@ async fn the_command_line_reset_ends_that_admins_program_keys_in_a_running_serve
     users
         .set_password("Ann", "ann's own password", false, None)
         .unwrap();
-    let pair = |user: &str| {
-        let keys = &h.app.service.keys;
-        let (secret, code) = keys.request("a program").unwrap();
+    let make = |user: &str| {
         let credentials = users.credentials(user).unwrap();
-        keys.decide(&code, true, user, Some((user, &credentials)))
-            .unwrap();
-        match keys.collect(&secret).unwrap() {
-            crate::keys::Collect::Key { key } => key,
-            other => panic!("{other:?}"),
-        }
+        h.app
+            .service
+            .keys
+            .create("a program", user, Some((user, &credentials)))
+            .unwrap()
     };
-    let (sam, ann) = (pair("Sam"), pair("Ann"));
+    let (sam, ann) = (make("Sam"), make("Ann"));
     let state = |key: &str| {
         let mut r = get("/api/v1/state", "cameo-pi.local");
         r.headers_mut().insert(
@@ -1490,13 +1453,10 @@ async fn a_key_survives_the_key_file_being_kept_but_not_its_users_password_chang
     let users = &h.app.service.users;
     users.create_first("Sam", "correct horse").unwrap();
     let keys = &h.app.service.keys;
-    let (secret, code) = keys.request("a program").unwrap();
     let credentials = users.credentials("Sam").unwrap();
-    keys.decide(&code, true, "Sam", Some(("Sam", &credentials)))
+    let key = keys
+        .create("a program", "Sam", Some(("Sam", &credentials)))
         .unwrap();
-    let crate::keys::Collect::Key { key } = keys.collect(&secret).unwrap() else {
-        panic!()
-    };
     let state = || {
         let mut r = get("/api/v1/state", "cameo-pi.local");
         r.headers_mut().insert(
@@ -1511,102 +1471,6 @@ async fn a_key_survives_the_key_file_being_kept_but_not_its_users_password_chang
         .set_password("Sam", "another password", false, None)
         .unwrap();
     assert_eq!(send(&h.app, state()).await.0, StatusCode::UNAUTHORIZED);
-}
-
-/// CutCraft's own client (`cutcraft-station`, at the pinned CutCraft commit) against this server
-/// over real HTTPS: pairing with the certificate pinned, the state, an upload, the library, a
-/// turn, the job's history, and the refusals for a changed certificate and a removed key.
-#[tokio::test(flavor = "multi_thread")]
-async fn cutcraft_pairs_and_works_through_the_real_protocol() {
-    use cutcraft_station::{Answer, Collected, Error, Fingerprint, Pairing, Station, Upload};
-    let h = harness();
-    let identity =
-        crate::tls::load_or_create(&h._dir.path().join("private"), &["localhost".into()]).unwrap();
-    let config = crate::tls::server_config(&identity).unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap().to_string();
-    let (_closing, closed) = tokio::sync::watch::channel(false);
-    tokio::spawn(crate::serve_tls(
-        listener,
-        router(h.app.clone()),
-        config,
-        closed,
-    ));
-    let service = h.app.service.clone();
-    let fingerprint = identity.fingerprint();
-    tokio::task::spawn_blocking(move || {
-        let pairing = Pairing::begin(&address, "CutCraft on the test machine").unwrap();
-        assert_eq!(
-            pairing.fingerprint.to_string(),
-            fingerprint,
-            "the pinned certificate is the Pi's"
-        );
-        assert_eq!(pairing.collect().unwrap(), Collected::Waiting);
-        assert!(
-            service
-                .keys
-                .decide(&pairing.code, true, "admin", None)
-                .unwrap()
-        );
-        let Collected::Paired(credentials) = pairing.collect().unwrap() else {
-            panic!("not paired");
-        };
-        let station = Station::connect(credentials.clone()).unwrap();
-
-        let state = station.state().unwrap();
-        assert_eq!(state.version, env!("CARGO_PKG_VERSION"));
-        assert_eq!(state.cutters[0].id, "practice");
-
-        let (project, plan) = cameo_pi_core::fixtures::upload();
-        let upload = |key: &str| {
-            station.upload(Upload {
-                folder: &[],
-                name: "Square",
-                job_id: None,
-                planner: cameo_pi_core::validate::PLANNER,
-                project: project.clone(),
-                plan: plan.clone(),
-                key,
-            })
-        };
-        let job = upload("cutcraft-u1").unwrap();
-        assert_eq!(
-            upload("cutcraft-u1").unwrap().id,
-            job.id,
-            "a retried upload is answered"
-        );
-        assert_eq!(station.library(&[]).unwrap().jobs[0].id, job.id);
-        assert!(station.job(&job.id).unwrap().history.is_empty());
-
-        let Answer::Queued { turn, position: 0 } = station
-            .queue("practice", &job.id, 1, "cutcraft-q1")
-            .unwrap()
-        else {
-            panic!("not the current turn");
-        };
-        let view = station.state().unwrap().cutters.remove(0).view;
-        assert_eq!(view.turn.unwrap().id, turn);
-        assert_eq!(
-            station.release("practice", &turn).unwrap(),
-            Answer::Released { turn }
-        );
-
-        // Another certificate where the Pi was: refused, never re-trusted.
-        let other = Station::connect(cutcraft_station::Credentials {
-            fingerprint: Fingerprint::of(b"another certificate"),
-            ..credentials.clone()
-        })
-        .unwrap();
-        assert!(matches!(other.state(), Err(Error::IdentityChanged { .. })));
-
-        // A removed key no longer works.
-        for key in service.keys.list() {
-            service.keys.remove(&key.id).unwrap();
-        }
-        assert!(matches!(station.state(), Err(Error::NotPaired(_))));
-    })
-    .await
-    .unwrap();
 }
 
 /// MCP on the Pi (spec §13) through the real router: a key made on the web page, then initialize,
@@ -1806,15 +1670,6 @@ async fn an_ai_tool_works_through_mcp_with_a_key() {
     let (_, _, refused) = call(&mcp_router, tool(6, "job_get", json!({"job_id": "nope"}))).await;
     assert_eq!(refused["result"]["isError"], true);
     assert_eq!(refused["result"]["structuredContent"]["code"], "not-found");
-    let (_, _, adjusted) = call(
-        &mcp_router,
-        tool(7, "job_adjust_preview", json!({"job_id": job["id"], "revision": 1, "adjustments": {"width_mm": 30.0, "anchor": "centre"}})),
-    )
-    .await;
-    assert_eq!(
-        adjusted["result"]["structuredContent"]["result"]["valid"], true,
-        "{adjusted}"
-    );
     // Folders: make, move (never into itself), delete.
     for (n, name) in [(8, "A"), (9, "B")] {
         let (_, _, made) = call(&mcp_router, tool(n, "folder_create", json!({"name": name}))).await;
@@ -1917,191 +1772,6 @@ async fn the_practice_mat_loads_only_when_empty() {
         (status, body["error"].as_str()),
         (StatusCode::CONFLICT, Some("mat-loaded"))
     );
-}
-
-/// Adjust (spec §12.1) through the router: CutCraft's lists arrive, a preview changes nothing,
-/// Save makes a verified revision that remembers what it was adjusted from, and a stale or
-/// uncuttable adjustment is refused. A material changed in CutCraft since shows as drift.
-#[tokio::test]
-async fn a_job_is_adjusted_into_a_new_verified_revision() {
-    let h = harness();
-    let (_, job) = upload(&h.app, "adjust-u1").await;
-    let id = job["id"].as_str().unwrap().to_owned();
-    let (_, details) = send(&h.app, get(&format!("/api/v1/jobs/{id}"), "cameo-pi.local")).await;
-    let material = details["settings"]["material"].clone();
-    assert!(material["force"].is_u64(), "{details}");
-
-    // CutCraft's list has the same material with a higher force: drift.
-    let mut changed = material.clone();
-    changed["force"] = json!(material["force"].as_u64().unwrap() + 3);
-    let catalog =
-        json!({"materials": [changed], "mats": [], "from": "CutCraft on the test machine"});
-    let (status, sent) = send(&h.app, page("PUT", "/api/v1/catalog", catalog)).await;
-    assert_eq!(status, StatusCode::OK, "{sent}");
-    let (_, details) = send(&h.app, get(&format!("/api/v1/jobs/{id}"), "cameo-pi.local")).await;
-    assert_eq!(details["material_drift"]["force"], changed["force"]);
-
-    let preview = json!({"revision": 1, "adjustments": {"width_mm": 30.0, "anchor": "centre", "mirror": true}});
-    let (status, seen) = send(
-        &h.app,
-        page(
-            "POST",
-            &format!("/api/v1/jobs/{id}/adjust/preview"),
-            preview,
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{seen}");
-    assert_eq!(seen["valid"], true);
-    assert!((seen["settings"]["design_size_mm"][0].as_f64().unwrap() - 30.0).abs() < 0.01);
-    assert!(
-        !seen["geometry"]["operations"]
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(
-        h.app.service.library.details(&id).unwrap().current_revision,
-        1,
-        "a preview stores nothing"
-    );
-
-    let save = json!({"revision": 1, "adjustments": {"width_mm": 30.0, "material": material["name"], "passes": 2}});
-    let (status, saved) = send(
-        &h.app,
-        page("POST", &format!("/api/v1/jobs/{id}/adjust"), save.clone()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{saved}");
-    assert_eq!(saved["current_revision"], 2);
-    let meta = h.app.service.library.revision(&id, 2).unwrap();
-    assert_eq!(meta.adjusted_from, Some(1));
-    assert_eq!(
-        meta.planner,
-        cameo_pi_core::validate::PLANNER,
-        "planned here, so verified"
-    );
-    let (_, details) = send(&h.app, get(&format!("/api/v1/jobs/{id}"), "cameo-pi.local")).await;
-    assert_eq!(
-        details["settings"]["material"]["force"], changed["force"],
-        "the list's material came with it"
-    );
-    assert_eq!(details["settings"]["material"]["passes"], 2);
-
-    // Adjusting revision 1 again is stale now; a design too big for its piece can't be saved.
-    let (status, _) = send(
-        &h.app,
-        page("POST", &format!("/api/v1/jobs/{id}/adjust"), save),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    let tiny = json!({"revision": 2, "adjustments": {"piece_mm": [10.0, 10.0]}});
-    let (status, refused) = send(
-        &h.app,
-        page("POST", &format!("/api/v1/jobs/{id}/adjust"), tiny),
-    )
-    .await;
-    assert_eq!(
-        (status, refused["error"].as_str()),
-        (StatusCode::UNPROCESSABLE_ENTITY, Some("cannot-cut"))
-    );
-}
-
-/// Several CutCraft computers' lists (spec §12.1): each key's lists are kept apart and shown
-/// together, the newest winning a shared name; a re-send replaces only that computer's lists, and
-/// a removed key's lists go. An 0.14.0 one-list file still reads.
-#[tokio::test]
-async fn each_cutcraft_has_its_own_lists_and_the_pi_shows_them_together() {
-    let h = harness();
-    let key_a = h
-        .app
-        .service
-        .keys
-        .create("CutCraft on A", "test", None)
-        .unwrap();
-    let key_b = h
-        .app
-        .service
-        .keys
-        .create("CutCraft on B", "test", None)
-        .unwrap();
-    let defaults = cutcraft_job::Material::defaults();
-    let named = |i: usize, force: u8| {
-        let mut m = serde_json::to_value(&defaults[i]).unwrap();
-        m["force"] = json!(force);
-        m
-    };
-    let put = |key: &str, materials: Value, from: &str| {
-        Request::builder()
-            .method("PUT")
-            .uri("/api/v1/catalog")
-            .header(header::HOST, "cameo-pi.local")
-            .header(header::CONTENT_TYPE, "application/json")
-            .header(header::AUTHORIZATION, format!("Bearer {key}"))
-            .body(Body::from(
-                json!({"materials": materials, "mats": [], "from": from}).to_string(),
-            ))
-            .unwrap()
-    };
-    // The old one-list file, before any key sends.
-    let old = json!({"materials": [named(2, 7)], "mats": [], "from": "CutCraft (older)", "at": 1});
-    std::fs::write(h._dir.path().join("private/catalog.json"), old.to_string()).unwrap();
-    assert_eq!(
-        h.app.service.catalog().materials.len(),
-        1,
-        "the 0.14.0 file reads"
-    );
-
-    assert_eq!(
-        send(&h.app, put(&key_a, json!([named(0, 10)]), "CutCraft on A"))
-            .await
-            .0,
-        StatusCode::OK
-    );
-    std::thread::sleep(std::time::Duration::from_millis(1100));
-    assert_eq!(
-        send(
-            &h.app,
-            put(&key_b, json!([named(0, 14), named(1, 9)]), "CutCraft on B")
-        )
-        .await
-        .0,
-        StatusCode::OK
-    );
-    let catalog = h.app.service.catalog();
-    assert_eq!(
-        catalog.materials.len(),
-        2,
-        "A's and B's, and the old list is gone now that keys sent"
-    );
-    let shared = catalog
-        .materials
-        .iter()
-        .find(|m| m.name == defaults[0].name)
-        .unwrap();
-    assert_eq!(shared.force, 14, "B sent it later");
-    assert_eq!(catalog.senders.len(), 2);
-
-    // A sends again with nothing: only A's list changes.
-    std::thread::sleep(std::time::Duration::from_millis(1100));
-    send(&h.app, put(&key_a, json!([]), "CutCraft on A")).await;
-    assert_eq!(
-        h.app.service.catalog().materials.len(),
-        2,
-        "B's lists are untouched"
-    );
-
-    // B's key goes: so do its lists.
-    let b = h
-        .app
-        .service
-        .keys
-        .list()
-        .into_iter()
-        .find(|k| k.name == "CutCraft on B")
-        .unwrap();
-    h.app.service.keys.remove(&b.id).unwrap();
-    assert!(h.app.service.catalog().materials.is_empty());
 }
 
 /// "It has fresh material" through the router: refused while nothing unseen is loaded, accepted

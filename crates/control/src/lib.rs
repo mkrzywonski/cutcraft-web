@@ -5,7 +5,6 @@ mod cut_log;
 mod cutting;
 mod history;
 mod settings;
-mod stations;
 pub use commands::{
     Authority, BatchOutcome, BatchStep, CommandError, CommandInfo, CommandOutput, Origin, Roots,
     StepOutcome, automation_allowed, rows,
@@ -22,9 +21,6 @@ pub use history::{History, HistoryArchive, HistoryStep, JournalEntry};
 pub use settings::{
     AccessKey, DEFAULT_MCP_PORT, LOCAL_ADDRESS, McpSettings, NewDesign, PANEL_GROUPS, PanelLayout,
     PortState, SettingsStore, Snap, Units, port_state,
-};
-pub use stations::{
-    FoundStation, PairingState, PairingView, RemoteCutter, StationView, StationsView,
 };
 
 use cutcraft_import::job::{
@@ -161,8 +157,6 @@ pub struct Snapshot {
     pub history: History,
     /// The cutter and what it is doing.
     pub cutting: CuttingView,
-    /// Paired cameo-pi stations and their cutters (spec §5.11), without their keys.
-    pub stations: StationsView,
     /// Their material library (spec §5.6).
     pub materials: Vec<Material>,
     /// Session settings, persisted to the library only by an explicit material save.
@@ -313,8 +307,6 @@ struct Inner {
     wake: Mutex<Option<Wake>>,
     /// The connected cutter and the plan being cut.
     device: cutting::Session,
-    /// Paired cameo-pi stations, with their keys.
-    stations: Mutex<stations::Stations>,
     /// When automation last ran a command, for the window's activity note.
     last_automation: Mutex<Option<(Origin, std::time::Instant)>>,
     /// What the window last reported about itself (`view.inspect`).
@@ -468,7 +460,6 @@ impl Controller {
         let mats = store
             .load_mats()
             .unwrap_or_else(|_| cutcraft_import::job::MatProfile::presets());
-        let paired = store.load_stations().unwrap_or_default();
         Self(Arc::new(Inner {
             commands: Mutex::new(()),
             state: Mutex::new(Snapshot {
@@ -492,20 +483,6 @@ impl Controller {
                 open_manual: false,
                 history: History::default(),
                 cutting: CuttingView::default(),
-                stations: StationsView {
-                    paired: paired
-                        .iter()
-                        .map(|c| StationView {
-                            address: c.address.clone(),
-                            fingerprint: c.fingerprint.to_string(),
-                            cutters: Vec::new(),
-                            version: None,
-                            error: None,
-                        })
-                        .collect(),
-                    pairing: None,
-                    found: Vec::new(),
-                },
                 materials,
                 session_material: None,
                 materials_error,
@@ -530,10 +507,6 @@ impl Controller {
             captures: Mutex::new(VecDeque::new()),
             wake: Mutex::new(None),
             device: Mutex::default(),
-            stations: Mutex::new(stations::Stations {
-                credentials: paired,
-                ..Default::default()
-            }),
             last_automation: Mutex::new(None),
             ui_report: Mutex::new(Value::Null),
             watched: Mutex::new(Watched::default()),

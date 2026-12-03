@@ -550,7 +550,6 @@ mod tests {
             estimate_s: 1.0,
             digest: checked.runnable.digest.clone(),
             planner: validate::PLANNER.into(),
-            adjusted_from: None,
         };
         let files = RevisionFiles {
             receipt: None,

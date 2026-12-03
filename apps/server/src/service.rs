@@ -1120,7 +1120,6 @@ impl Service {
                 "details": {"id":id, "name":copy.view.name, "current_revision":1, "notes":"", "history":[], "times_cut":0},
                 "folder": [], "revision": {"revision":1, "material":plan.material.name, "mat":plan.mat,
                     "size_mm":plan.design_size_mm, "estimate_s":plan.estimate_s, "digest":copy.view.digest},
-                "settings": null, "material_drift": null,
                 "steps": loading_steps(plan), "loaded_steps":setup_steps(plan), "mirror":plan.mirror, "blade":plan.material.blade,
             }));
         }
@@ -1128,14 +1127,10 @@ impl Service {
         let number = revision.unwrap_or(details.current_revision);
         let revision = self.library.revision(id, number)?;
         let plan = self.stored_plan(id, number)?;
-        // The settings Adjust starts from, and any drift from CutCraft's current material.
-        let (settings, drift) = self.settings_of(id, number).unwrap_or((Value::Null, None));
         Ok(json!({
             "details": details,
             "folder": self.library.folder_of(id)?,
             "revision": revision,
-            "settings": settings,
-            "material_drift": drift,
             "steps": loading_steps(&plan),
             "loaded_steps": setup_steps(&plan),
             "mirror": plan.mirror,
@@ -1146,9 +1141,7 @@ impl Service {
     /// What the live viewer draws (spec §12): the mat, the cutting area and every tool path in
     /// cut order, in mm.
     pub fn geometry(&self, id: &str, revision: u32) -> Result<Value> {
-        Ok(crate::adjusting::geometry_of(
-            &self.stored_plan(id, revision)?,
-        ))
+        Ok(geometry_of(&self.stored_plan(id, revision)?))
     }
 
     pub fn edit(
@@ -1188,17 +1181,7 @@ impl Service {
     /// idempotent by key (spec §9.1): a retry gets the first result, and a retry that arrives
     /// while the first is still running waits for it rather than storing a second job.
     pub fn upload(&self, upload: Upload, by: &str) -> Result<JobDetails> {
-        self.upload_from(upload, by, None)
-    }
-
-    /// An upload, or (with `adjusted_from`) a revision made on cameo-pi by Adjust.
-    pub(crate) fn upload_from(
-        &self,
-        upload: Upload,
-        by: &str,
-        adjusted_from: Option<u32>,
-    ) -> Result<JobDetails> {
-        self.upload_with_base(upload, by, adjusted_from, None, None)
+        self.upload_with_base(upload, by, None, None)
     }
 
     /// A design-session Save compares its base while holding the same lock as publishing.
@@ -1206,7 +1189,6 @@ impl Service {
         &self,
         upload: Upload,
         by: &str,
-        adjusted_from: Option<u32>,
         expected: Option<u32>,
         receipt: Option<Vec<u8>>,
     ) -> Result<JobDetails> {
@@ -1248,7 +1230,7 @@ impl Service {
                 }
             }
         }
-        let result = self.upload_checked(upload, by, adjusted_from, expected, receipt);
+        let result = self.upload_checked(upload, by, expected, receipt);
         let mut uploads = self.uploads.lock().unwrap_or_else(|p| p.into_inner());
         match &result {
             Ok(details) => {
@@ -1267,7 +1249,6 @@ impl Service {
         &self,
         upload: Upload,
         by: &str,
-        adjusted_from: Option<u32>,
         expected: Option<u32>,
         receipt: Option<Vec<u8>>,
     ) -> Result<JobDetails> {
@@ -1314,7 +1295,6 @@ impl Service {
             } else {
                 format!("{} (derivation not independently verified)", upload.planner)
             },
-            adjusted_from,
         };
         match &upload.job_id {
             None => self
@@ -1390,7 +1370,6 @@ impl Service {
             // Only a frozen, validated copy has a runnable digest.
             digest: String::new(),
             planner: validate::PLANNER.into(),
-            adjusted_from: None,
         };
         let _revisions = self.revisions.lock().unwrap_or_else(|p| p.into_inner());
         match &upload.job_id {
@@ -1571,4 +1550,27 @@ pub fn thumbnail(svg: &str, bounds: Option<[f64; 4]>) -> String {
         y1 - y0 + 2.0 * margin,
         &svg[end..]
     )
+}
+
+/// What the viewer draws: the mat, the cutting area and every tool path in cut order, in mm.
+pub fn geometry_of(plan: &CutPlan) -> Value {
+    let operations: Vec<Value> = plan
+        .operations
+        .iter()
+        .map(|o| {
+            json!({
+                "kind": o.kind,
+                "colour": o.colour,
+                "passes": o.passes,
+                "points": o.path(),
+            })
+        })
+        .collect();
+    json!({
+        "mat_mm": plan.mat_mm,
+        "cutting_area_mm": plan.cutting_area_mm,
+        "bounds_mm": plan.bounds_mm,
+        "operations": operations,
+        "units_per_mm": CAMEO_1.units_per_mm,
+    })
 }

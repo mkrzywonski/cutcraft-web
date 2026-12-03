@@ -171,33 +171,6 @@ const TOOLS: &[ToolSpec] = &[
         required: &["job_id", "what"],
     },
     ToolSpec {
-        name: "catalog",
-        title: "Materials and mats",
-        description: "The material and mat lists CutCraft last sent, with who sent them and when; materials and mats for job_adjust are named from these (mats also by the standard names).",
-        read_only: true,
-        destructive: false,
-        properties: || json!({}),
-        required: &[],
-    },
-    ToolSpec {
-        name: "job_adjust_preview",
-        title: "Preview an adjustment",
-        description: "What changing a job's cut settings would make, stored nowhere: valid or why not, the estimate, the new settings and the cut lines. adjustments may hold scale or width_mm, offset_mm or anchor (top-left, top-right, bottom-left, bottom-right, centre), rotation_deg, mirror, material (a name from catalog), blade, force, speed, passes, overcut_mm, mat (a name), piece_mm ([w, h] or null), piece_at_mm, weeding_box, weeding_margin_mm and layering_marks. The design itself can't change here.",
-        read_only: true,
-        destructive: false,
-        properties: || json!({"job_id": s("The job's id."), "revision": i("The revision to adjust (its current one)."), "adjustments": {"type": "object"}}),
-        required: &["job_id", "revision", "adjustments"],
-    },
-    ToolSpec {
-        name: "job_adjust",
-        title: "Adjust a job",
-        description: "Save changed cut settings (as for job_adjust_preview) as the job's next revision, planned here and checked like any upload. Refused if the job has a newer revision, or if the result can't be cut.",
-        read_only: false,
-        destructive: false,
-        properties: || json!({"job_id": s("The job's id."), "revision": i("The revision adjusted (its current one)."), "adjustments": {"type": "object"}, "key": s("An idempotency key.")}),
-        required: &["job_id", "revision", "adjustments"],
-    },
-    ToolSpec {
         name: "job_send",
         title: "Send a job",
         description: "Store a prepared sheet: a .cutcraft project (base64) and its CutPlan (JSON), as CutCraft makes them. Validated fully before anything is stored. With job_id it becomes a new revision of that job.",
@@ -713,25 +686,6 @@ impl Tools {
                     "revision": revision,
                     "base64": base64::engine::general_purpose::STANDARD.encode(bytes),
                 })
-            }
-            "catalog" => json!(service.catalog()),
-            "job_adjust_preview" | "job_adjust" => {
-                let adjustments: cameo_pi_core::adjust::Adjustments =
-                    serde_json::from_value(args.get("adjustments").cloned().unwrap_or(json!({})))
-                        .map_err(|e| ApiError::bad_request(format!("adjustments: {e}")))?;
-                let id = text(args, "job_id")?;
-                let revision = number(args, "revision")? as u32;
-                if name == "job_adjust_preview" {
-                    service.adjust_preview(id, revision, &adjustments)?
-                } else {
-                    json!(service.adjust_save(
-                        id,
-                        revision,
-                        &adjustments,
-                        key(args),
-                        &by(caller)
-                    )?)
-                }
             }
             "job_send" => {
                 let project = base64::engine::general_purpose::STANDARD

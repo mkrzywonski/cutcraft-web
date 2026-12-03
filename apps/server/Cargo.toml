@@ -47,7 +47,6 @@ rlimit.workspace = true
 vectorcraft-text.workspace = true
 
 [dev-dependencies]
-cutcraft-station.workspace = true
 cameo-pi-core = { workspace = true, features = ["fixtures"] }
 tempfile.workspace = true
 tower = { version = "0.5", features = ["util"] }

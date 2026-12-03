@@ -171,13 +171,10 @@ nothing if the project moved on meanwhile.
 | `design_size`, `rows_group` | Resize the whole design with linked proportions (by width, height, factor, or `fit` to the piece or the mat); group rows by colour or layer |
 | `sheet_adjust`, `material_save`, `material_save_current`, `material_delete` | Edit the sheet's blade depth, force, speed, passes, mirror, offset and overcut. Save current settings with `material_save_current {}`; supply a new `name` for Save As. Add, edit (`rename_from`), replace or remove library presets |
 | `project_update` | *Update from design*: read the design file again and keep the sheet settings and unticked rows that still exist |
-| `device_connect`, `device_disconnect`, `device_load` | Connect the real Cameo over USB, a cutter on a paired cameo-pi (`device: remote`), or the Simulated Cameo (development builds) with an optional fault scenario; press the simulator's Load / Unload button |
-| `station_discover`, `station_pair`, `station_list`, `station_forget`, `station_library`, `station_open` | cameo-pi, the network cut server: find Pis on the network, ask one for access (someone allows it on the Pi's web page, using the code that comes back), list the paired Pis and their cutters, forget one, browse a Pi's job library, open a job's project from it (cutting or sending it adds a revision of that job) |
-| `cut_send` | Store the prepared sheet in a cameo-pi's library without cutting |
+| `device_connect`, `device_disconnect`, `device_load` | Connect the real Cameo over USB or the Simulated Cameo (development builds) with an optional fault scenario; press the simulator's Load / Unload button |
 | `device_status`, `device_wait` | The cutting state, loading steps, estimated progress and whether the sheet was cut; wait until a cut ends or pauses |
 | `cut_sheet`, `cut_test`, `cut_start` | Choose the cut or a test cut (the loading steps come back), then start once the material is loaded |
 | `cut_pause`, `cut_resume`, `device_stop`, `cut_done` | Pause at the end of a cut, resume, Stop now, and close a finished cut |
-| `cut_confirm_fresh` | On a cameo-pi cutter whose loaded mat the Pi didn't see going in (`device_status` reports `mat_unconfirmed`): confirm it has fresh material, so Start works. Only when it's true; a mat the Pi knows was cut on is refused |
 | `units_set` | Show and type lengths in inches or millimetres in the window (commands always take mm) |
 | `snap_set` | Snap to grid on the Cut preview: `enabled` and/or `step_mm` (0.1–100) |
 | `panel_set` | Arrange the right panel: `order` (group titles), `locked` (groups kept above the scrolling part) and/or `open` (group → open or closed) |

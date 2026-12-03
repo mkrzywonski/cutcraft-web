@@ -10,7 +10,6 @@ license.workspace = true
 cutcraft-import.workspace = true
 cutcraft-device.workspace = true
 cutcraft-path.workspace = true
-cutcraft-station.workspace = true
 cutcraft-sim = { workspace = true, optional = true }
 base64.workspace = true
 serde.workspace = true

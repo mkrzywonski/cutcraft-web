@@ -145,9 +145,6 @@ pub struct RevisionMeta {
     pub digest: String,
     /// The CutCraft build that planned it.
     pub planner: String,
-    /// Made on cameo-pi by adjusting this revision (Adjust, spec §12.1).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub adjusted_from: Option<u32>,
 }
 
 /// The immutable files of one revision.
@@ -1052,7 +1049,6 @@ mod tests {
             estimate_s: 30.0,
             digest: "d".into(),
             planner: "1.2.1 (b6aad51)".into(),
-            adjusted_from: None,
         }
     }
 

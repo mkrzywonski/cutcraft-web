@@ -178,7 +178,6 @@ AI tool ─────────── MCP ───────────�
 |---|---|---|
 | `cutcraft-job`, `cutcraft-path`, `cutcraft-device`, `cutcraft-sim` | CutCraft | Projects, planning, the Cameo driver, the Simulated Cameo. |
 | `cutcraft-import`, `cutcraft-control` | CutCraft | Opening, Make cut-ready, the command registry. They run in the preparation workers only. |
-| `cutcraft-station` | CutCraft | The cutter protocol between workers and the cutter service. |
 | `cameo-pi-core` | cameo-pi | The library, the cutter workers, validation, the library backup. |
 | `cutcraft-web-protocol` (new) | — | The browser-safe contract ([§13](#13-between-browser-and-server)). Builds for wasm. |
 | `cutcraft-ui` (new) | CutCraft's desktop app | The desktop layout's egui code, behind the protocol. Builds for wasm. |

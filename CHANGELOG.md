@@ -4,6 +4,13 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.28.0 — 2026-12-02
+
+- Removed what only connected the old CutCraft desktop app to cameo-pi, which was never released:
+  - pairing a program by code (`/api/v1/pair…`). AI tools use a key made in Settings → AI tools, as before;
+  - the AI commands for finding, pairing and browsing a Pi (`station_*`), sending a sheet to one (`cut_send`), connecting to a cutter on one (`device: remote`) and confirming its mat (`cut_confirm_fresh`);
+  - cameo-pi's Adjust (`jobs/:id/adjust`, the `job_adjust` and `job_adjust_preview` AI tools) and the material and mat lists CutCraft sent it (`/api/v1/catalog`, the `catalog` AI tool). A project's details no longer carry Adjust's settings or material-drift note.
+
 ## 0.27.1 — 2026-12-02
 
 - A phone held sideways gets about twice the room for Cut Preview: the design's name and state move into the top bar, the tabs are shorter, and Cut Preview keeps only its Move row (the material is under Controls). The status line on a phone appears only when there is something to say.

@@ -21,8 +21,6 @@ use crate::commands::{CommandError, Origin};
 use crate::cut_log::{CutLog, Recording};
 use crate::{ActionOutput, Controller};
 
-mod remote;
-
 /// Execution states (spec §5.5). `Stopped` is the end of a sheet stopped on request.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
@@ -107,10 +105,6 @@ pub struct CuttingView {
     pub test_areas_mm: Vec<[f64; 4]>,
     /// The detailed log of the last cut (every transfer with its timing), for troubleshooting.
     pub last_log: Option<String>,
-    /// A cameo-pi cutter has a mat loaded that the Pi didn't see going in: the person can
-    /// confirm it has fresh material (`cut.confirm_fresh`).
-    #[serde(default)]
-    pub mat_unconfirmed: bool,
 }
 
 /// The device side that is not shown: the connection and the plan being cut.
@@ -127,10 +121,6 @@ pub(crate) struct DeviceSession {
     mat_used: bool,
     plan: Option<Arc<CutPlan>>,
     encoded: Option<Arc<EncodedPlan>>,
-    /// The sheet's own plan: what a remote cut sends, a test cut too (the Pi places the test).
-    sheet_plan: Option<Arc<CutPlan>>,
-    /// A cutter on a cameo-pi (spec §5.11).
-    remote: Option<remote::Remote>,
 }
 
 pub(crate) type Session = Mutex<DeviceSession>;
@@ -153,8 +143,6 @@ pub enum DeviceKind {
     Simulated,
     /// The original Silhouette Cameo over USB.
     Cameo,
-    /// A cutter on a paired cameo-pi (spec §5.11).
-    Remote,
 }
 
 /// Set while following the hardware procedure (spec §9): until the motion sequence is
@@ -356,21 +344,8 @@ impl Controller {
         kind: Option<DeviceKind>,
         scenario: Option<String>,
         clock: Option<SimClock>,
-        station: Option<String>,
-        cutter: Option<String>,
     ) -> Result<ActionOutput, CommandError> {
         self.check_not_cutting()?;
-        self.check_remote_settled()?;
-        if kind == Some(DeviceKind::Remote) {
-            return self.connect_remote(station.as_deref(), cutter.as_deref());
-        }
-        if station.is_some() || cutter.is_some() {
-            return Err(CommandError::new(
-                "invalid-params",
-                "station and cutter are for device: remote.",
-            ));
-        }
-        self.release_remote();
         let simulated_default = cfg!(feature = "dev-automation");
         let kind = kind.unwrap_or(if simulated_default {
             DeviceKind::Simulated
@@ -507,8 +482,6 @@ impl Controller {
 
     pub(crate) fn device_disconnect(&self) -> Result<ActionOutput, CommandError> {
         self.check_not_cutting()?;
-        self.check_remote_settled()?;
-        self.release_remote();
         *self.session()? = DeviceSession::default();
         self.update_cutting(|c| {
             *c = CuttingView {
@@ -522,11 +495,6 @@ impl Controller {
 
     /// The simulated Cameo's Load / Unload button.
     pub(crate) fn sim_load(&self, media: LoadMedia) -> Result<ActionOutput, CommandError> {
-        if self.is_remote() {
-            return Err(disabled(
-                "Load the mat on the Cameo itself: cameo-pi sees it go in.",
-            ));
-        }
         if self.session()?.usb.is_some() {
             return Err(disabled(
                 "Use the Load and Unload buttons on the Cameo itself.",
@@ -580,12 +548,6 @@ impl Controller {
             .first()
             .ok_or_else(|| disabled("There is nothing to cut."))?;
         let sheet_plan = cutcraft_path::plan_sheet(project, &sheet.id).map_err(fail)?;
-        if on_scrap && self.is_remote() {
-            return Err(disabled(
-                "Test cut on scrap isn't available on cameo-pi yet: use Test cut, which goes beside the design.",
-            ));
-        }
-        let sheet_plan_copy = Arc::new(sheet_plan.clone());
         let sheet_plan_piece = sheet_plan.piece_rect_mm().filter(|_| !on_scrap);
         let plan = match kind {
             JobKind::Sheet => {
@@ -663,7 +625,6 @@ impl Controller {
             let mut session = self.session()?;
             session.plan = Some(Arc::new(plan));
             session.encoded = Some(Arc::new(encoded));
-            session.sheet_plan = Some(sheet_plan_copy);
             session.controls = None;
         }
         let value = json!(job);
@@ -719,10 +680,6 @@ impl Controller {
             return Err(fail(
                 "The sheet or test-cut settings changed after it was chosen; nothing was sent. Look at the Cut Preview again, then choose the cut again.",
             ));
-        }
-        if self.is_remote() {
-            let design = design.ok_or_else(|| disabled("Open a design to cut."))?;
-            return self.remote_start(job, design);
         }
         self.spawn_cut(job)
     }
@@ -1092,22 +1049,6 @@ impl Controller {
 
     pub(crate) fn cut_pause(&self, pause: bool) -> Result<ActionOutput, CommandError> {
         let view = self.cutting()?;
-        if self.is_remote() {
-            if pause && !matches!(view.state, CutState::Sending | CutState::Ready) {
-                return Err(disabled("Pause works while a sheet is being sent."));
-            }
-            if !pause && !matches!(view.state, CutState::Paused | CutState::Pausing) {
-                return Err(disabled("Nothing is paused."));
-            }
-            let out = self.remote_control(if pause { "pause" } else { "resume" })?;
-            if pause {
-                self.update_cutting(|c| {
-                    c.state = CutState::Pausing;
-                    c.message = state_message(CutState::Pausing, c.job.as_ref());
-                })?;
-            }
-            return Ok(out);
-        }
         let controls = self
             .session()?
             .controls
@@ -1134,9 +1075,6 @@ impl Controller {
     /// Stop answers at once (spec §5.5): nothing more is sent and the sheet is abandoned.
     pub(crate) fn cut_stop(&self) -> Result<ActionOutput, CommandError> {
         let view = self.cutting()?;
-        if self.is_remote() {
-            return self.remote_stop(view.state);
-        }
         let controls = self.session()?.controls.clone();
         match (view.state, controls) {
             (CutState::AwaitingSetup, _) => {
@@ -1167,7 +1105,6 @@ impl Controller {
                 "Stop the running cut before exiting.",
             ));
         }
-        self.release_remote();
         self.change(|s| {
             clear_review(&mut s.cutting);
             s.view.screen = if s.design.is_some() {

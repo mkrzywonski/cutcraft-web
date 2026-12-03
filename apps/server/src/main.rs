@@ -3,7 +3,6 @@
 //! It owns the cutters, the job library, the protocol and (later) the web interface and MCP.
 //! Until HTTPS and users arrive (spec §14), run it only on a trusted network.
 
-mod adjusting;
 mod backups;
 mod copies;
 mod design;
