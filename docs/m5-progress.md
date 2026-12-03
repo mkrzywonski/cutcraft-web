@@ -17,6 +17,7 @@ Claude builds M5 on `claude/m5` (developer, 2026-12-01). It starts from the fina
   - Tapping a field opens the iOS keyboard.
 - **0.26.1:** the window-size rule (#215). `/` always opens the workspace.
 - **0.27.1:** a sideways phone's Cut Preview gets about twice the height; the 360 px top bar fits; the Preview key is drawn.
+- **0.28.1:** CutCraft-Web names throughout; a cameo-pi (schema 1) backup folder is refused.
 - **0.28.0:** pairing, the `station_*` commands, `cut_send`, `cut_confirm_fresh`, `device: remote`,
   Adjust and the catalog sync are removed, with `crates/station`.
 - **0.27.0:** the Library, Cutters and Settings screens in egui (#216), with the first-user setup,
@@ -59,11 +60,15 @@ Done in 0.27.0: every item below is in egui, in both arrangements, and `/station
    - ~~Adjust, `catalog`, pairing, `crates/station`, the registry's `station_*`, `cut_send`,
      `cut_confirm_fresh` and `device: remote`~~ (0.28.0). No MCP client used pairing; AI tools
      use keys made in Settings;
+   - ~~user-visible "cameo-pi" text; the package `cameo-pi` is now `cutcraft-web`, and the crate
+     `cameo-pi-core` is `cutcraft-web-core` in `crates/core`; backup schema 1~~ (0.28.1).
+     Schema 2 stays: it is what the server writes until §20's schema 3;
    - **to ask:** `job_send` and `POST /api/v1/jobs` store a sheet "as CutCraft makes them"
-     (project plus CutPlan), which only the desktop app sent to a Pi. Tests use it as a fixture;
-   - user-visible "cameo-pi" text, and the names `cameo-pi` (the server package) and
-     `cameo-pi-core` (the crate), which become CutCraft-Web names;
-   - backup schemas 1 and 2 on restore, if the code still accepts them.
+     (project plus CutPlan), which only the desktop app sent to a Pi. Tests and the backup check
+     use it as a fixture;
+   - **with schema 3:** the backup's marker file and format are still named
+     `cameo-pi-backup(.json)`. Renaming them changes the on-disk format, so it belongs with §20's
+     schema 3.
 6. **Touch and Pencil** (#202):
    - drag on the mat, pinch and pan for inspection;
    - row inspection without hover;

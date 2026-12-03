@@ -171,8 +171,9 @@ impl Journal {
             }
             if record.outcome.is_none() {
                 let ended = Ended::Interrupted {
-                    reason: "cameo-pi stopped while this was running; what was cut is uncertain"
-                        .into(),
+                    reason:
+                        "CutCraft-Web stopped while this was running; what was cut is uncertain"
+                            .into(),
                 };
                 record.outcome = Some(serde_json::to_value(&ended).unwrap_or_default());
                 journal.write(&record)?;

@@ -50,7 +50,7 @@ pub struct Marker {
     pub recipient: Option<String>,
     /// When the last backup finished, in seconds since 1970.
     pub updated: u64,
-    /// The cameo-pi version that wrote it.
+    /// The CutCraft-Web version that wrote it.
     pub made_by: String,
     /// Version 2: an append-only commit naming an immutable manifest and encrypted key.
     /// None on the ownership marker, which is made before the first generation is built.
@@ -69,7 +69,7 @@ pub struct Entry {
     pub sha256: String,
     /// Modified time on the Pi, seconds: with the size, it says whether the file needs hashing.
     pub mtime: u64,
-    /// An immutable stored file (plain or encrypted). Legacy plain entries have no object.
+    /// The immutable stored file (plain or encrypted). Every entry has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub object: Option<String>,
 }

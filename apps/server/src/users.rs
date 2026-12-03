@@ -4,7 +4,7 @@
 //! Pi can be set up. Creating the first user ends open mode for good. After that every request
 //! needs a session or a key a user approved, checked against the current state on each request,
 //! never a role remembered from login. Account files that can't be read fail closed: nothing is
-//! allowed until `cameo-pi reset-admin` repairs them from the command line.
+//! allowed until `cutcraft-web reset-admin` repairs them from the command line.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::{Algorithm, Argon2, Params, Version};
-use cameo_pi_core::journal::write_atomic;
+use cutcraft_web_core::journal::write_atomic;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -109,7 +109,7 @@ impl AuthError {
         match self {
             Self::BadLogin => "That user name and password don't match.".into(),
             Self::Wait(d) => format!("Too many tries. Wait {} seconds.", d.as_secs().max(1)),
-            Self::Busy => "cameo-pi is busy; try again in a moment.".into(),
+            Self::Busy => "CutCraft-Web is busy; try again in a moment.".into(),
             Self::Weak => format!("Passwords need at least {MIN_PASSWORD} characters."),
             Self::BadName => {
                 "User names are letters, numbers, spaces, . - and _ (up to 40).".into()
@@ -118,11 +118,11 @@ impl AuthError {
             Self::NotFound => "No such user.".into(),
             Self::LastAdmin => "The last admin can't be removed or made a user.".into(),
             Self::Locked => {
-                "cameo-pi's account files are damaged. Run `sudo cameo-pi reset-admin` on the Pi."
+                "CutCraft-Web's account files are damaged. Run `sudo cutcraft-web reset-admin` on the Pi."
                     .into()
             }
             Self::Forbidden => "Only an admin can do that.".into(),
-            Self::Storage(e) => format!("cameo-pi couldn't save the change: {e}"),
+            Self::Storage(e) => format!("CutCraft-Web couldn't save the change: {e}"),
         }
     }
 }
@@ -621,7 +621,7 @@ impl Users {
     }
 }
 
-/// `cameo-pi reset-admin`: sets a temporary password for an admin (creating one if there is
+/// `cutcraft-web reset-admin`: sets a temporary password for an admin (creating one if there is
 /// none, or if the account file is damaged, after moving it aside), ends that admin's sessions,
 /// and returns the user name and the temporary password. Command line only (spec §14.1).
 pub fn reset_admin(private: &Path, name: Option<&str>) -> Result<(String, String), String> {

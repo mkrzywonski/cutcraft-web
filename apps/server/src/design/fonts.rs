@@ -1,6 +1,6 @@
 //! Font parsing and file extraction, called only inside a preparation worker.
 use base64::Engine;
-use cameo_pi_core::fonts::{Archive, Face, MAX_FONT_BYTES, digest, read_archive};
+use cutcraft_web_core::fonts::{Archive, Face, MAX_FONT_BYTES, digest, read_archive};
 use serde_json::{Value, json};
 use std::{path::Path, sync::OnceLock};
 use vectorcraft_text::FontDb;
@@ -20,7 +20,7 @@ fn library_face<'a>(
     archive: &'a Archive,
     family: &str,
     style: &str,
-) -> Option<&'a cameo_pi_core::fonts::Font> {
+) -> Option<&'a cutcraft_web_core::fonts::Font> {
     archive.fonts.iter().find(|font| {
         font.faces.iter().any(|face| {
             face.family.eq_ignore_ascii_case(family) && face.style.eq_ignore_ascii_case(style)

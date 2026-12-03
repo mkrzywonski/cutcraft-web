@@ -2,7 +2,7 @@
 """M3 real-process simulator checks. Never opens USB; uses isolated temporary state.
 
 python3 scripts/m3-check.py BINARY FIXTURE_DIR [--out results.json] [--large 2000]
-FIXTURE_DIR is produced by cameo-pi-core's write_fixture example. Results contain
+FIXTURE_DIR is produced by cutcraft-web-core's write_fixture example. Results contain
 only timings/counts, never credentials, user files or machine addresses.
 """
 import argparse

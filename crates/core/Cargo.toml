@@ -1,5 +1,5 @@
 [package]
-name = "cameo-pi-core"
+name = "cutcraft-web-core"
 description = "Cutters, mats, turns and queues, and the workers that own them"
 version.workspace = true
 edition.workspace = true

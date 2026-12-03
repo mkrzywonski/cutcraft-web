@@ -13,8 +13,8 @@ were licensed MIT OR Apache-2.0, as this repository is.
 | `crates/import`, `crates/control`, `crates/station` | CutCraft `crates/…` | `5462a35` (1.4.2) | Help paths in `control` now point at `docs/help/`. `crates/station` (CutCraft's client for cameo-pi) was removed in 0.28.0. |
 | `docs/help/mcp.md`, `troubleshooting.md`, `design-guide.md` | CutCraft `docs/` | `5462a35` | Bundled help, included by `crates/control`. |
 | `docs/reference/cutcraft-spec.md` | CutCraft `docs/spec.md` | `5462a35` | Reference for the desktop layout (spec §9.2). Not this project's spec. |
-| `crates/cameo-pi-core` | cameo-pi `crates/core` | `d60d963` (0.23.0) | Its pin test now checks this file. |
-| `apps/server` | cameo-pi `apps/server` | `d60d963` (0.23.0) | The server package retains its imported name; milestone 3 names its executable `cutcraft-web`. |
+| `crates/core` (`cutcraft-web-core`) | cameo-pi `crates/core` | `d60d963` (0.23.0) | Its pin test now checks this file. Named `cameo-pi-core` in `crates/cameo-pi-core` until 0.28.1. |
+| `apps/server` | cameo-pi `apps/server` | `d60d963` (0.23.0) | The package kept its imported name `cameo-pi` until 0.28.1; it is now `cutcraft-web`, like its executable. |
 | `docs/reference/cameo-pi-spec.md` | cameo-pi `docs/spec.md` | `d60d963` | Reference for cutting, the library and backups. |
 
 **Full origin commits:**
@@ -42,7 +42,7 @@ were licensed MIT OR Apache-2.0, as this repository is.
   to 0.7.10 (yanked). `cargo deny` (`deny.toml`) now guards sources, licences and advisories. The
   IJG licence (jpeg-encoder, through VectorCraft's PDF output) is allowed: it's permissive and
   asks for credit in the documentation.
-- **The planner's identity** stays `1.2.1 (b6aad51)` (`crates/cameo-pi-core/src/validate.rs`):
+- **The planner's identity** stays `1.2.1 (b6aad51)` (`crates/core/src/validate.rs`):
   the planner crates' code is unchanged since that commit (only comments changed), so library
   revisions planned by cameo-pi still match. The test that reads this file only checks that the
   record agrees with the constant. It isn't a fingerprint of the algorithm: any later change to

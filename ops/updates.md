@@ -1,8 +1,7 @@
 # Draining a running server
 
-The server executable is `cutcraft-web` (the imported Cargo package is still
-`cameo-pi`). `cutcraft-web.service` is the reference service policy; packages and
-installers belong to milestone 8. Keep `KillMode=mixed`, `TimeoutStopSec=infinity`,
+The server executable and its Cargo package are `cutcraft-web`. `cutcraft-web.service` is the
+reference service policy; packages and installers belong to milestone 8. Keep `KillMode=mixed`, `TimeoutStopSec=infinity`,
 `OOMPolicy=continue`, `OOMScoreAdjust=-500` and `MemoryLow=512M` when deploying it.
 The reservation applies to the service cgroup; workers additionally enforce their
 own address-space cap and increase their OOM score to +500.
@@ -32,8 +31,8 @@ open USB, install a service or change the machine configuration:
 
 ```sh
 mkdir -p /tmp/m3-fixtures
-nix-shell --run 'cargo run -q -p cameo-pi-core --features fixtures --locked --example write_fixture -- /tmp/m3-fixtures' > /tmp/m3-fixtures/planner.txt
-nix-shell --run 'cargo build -p cameo-pi --locked'
+nix-shell --run 'cargo run -q -p cutcraft-web-core --features fixtures --locked --example write_fixture -- /tmp/m3-fixtures' > /tmp/m3-fixtures/planner.txt
+nix-shell --run 'cargo build -p cutcraft-web --locked'
 python3 scripts/m3-check.py target/debug/cutcraft-web /tmp/m3-fixtures --large 400
 ```
 

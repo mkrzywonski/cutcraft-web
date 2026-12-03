@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 scripts/build-desktop.sh
-cargo build --locked -p cameo-pi
+cargo build --locked -p cutcraft-web
 work=$(mktemp -d /tmp/cutcraft-uncertainty-check.XXXXXX)
 server_pid= chrome_pid=
 cleanup() {

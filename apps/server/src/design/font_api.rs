@@ -55,10 +55,10 @@ pub async fn install(
     bytes: Vec<u8>,
     replace: Option<String>,
 ) -> Result<Value, ApiError> {
-    if bytes.is_empty() || bytes.len() > cameo_pi_core::fonts::MAX_FONT_BYTES {
+    if bytes.is_empty() || bytes.len() > cutcraft_web_core::fonts::MAX_FONT_BYTES {
         return Err(invalid("Fonts must be between 1 byte and 16 MiB."));
     }
-    cameo_pi_core::library::check_name(&name).map_err(|e| invalid(e.to_string()))?;
+    cutcraft_web_core::library::check_name(&name).map_err(|e| invalid(e.to_string()))?;
     let data_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
     let faces = match app
         .design
@@ -190,7 +190,7 @@ pub(crate) async fn validate_restored(
     lists: &std::path::Path,
     scratch: &std::path::Path,
 ) -> Result<(), String> {
-    let archive = cameo_pi_core::fonts::inspect_archive(dir)?;
+    let archive = cutcraft_web_core::fonts::inspect_archive(dir)?;
     if archive.fonts.is_empty() {
         return Ok(());
     }
@@ -214,7 +214,7 @@ pub(crate) async fn validate_restored(
                     .map_err(|_| "Font validation timed out.")??;
             match reply {
                 WorkerReply::Fonts { value } => {
-                    let actual: Vec<cameo_pi_core::fonts::Face> =
+                    let actual: Vec<cutcraft_web_core::fonts::Face> =
                         serde_json::from_value(value).map_err(|e| e.to_string())?;
                     if actual != font.faces {
                         return Err(

@@ -16,7 +16,7 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use cameo_pi_core::cutter::Actor;
+use cutcraft_web_core::cutter::Actor;
 use futures_util::stream::Stream;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -195,8 +195,12 @@ pub(crate) fn identify(app: &App, key: Option<&str>, session: Option<&str>) -> R
 async fn guard(State(app): State<App>, mut request: Request, next: Next) -> Response {
     let headers = request.headers().clone();
     if !host_allowed(&app.names, &headers) {
-        return ApiError::new(421, "wrong-host", "This isn't one of cameo-pi's addresses.")
-            .into_response();
+        return ApiError::new(
+            421,
+            "wrong-host",
+            "This isn't one of CutCraft-Web's addresses.",
+        )
+        .into_response();
     }
     if app.design.is_stopping()
         && !matches!(
@@ -237,7 +241,7 @@ async fn guard(State(app): State<App>, mut request: Request, next: Next) -> Resp
             return ApiError::new(503, "locked", AuthError::Locked.message()).into_response();
         }
         Identity::Nobody if !public(&method, &path) => {
-            return ApiError::new(401, "login", "Log in to cameo-pi first.").into_response();
+            return ApiError::new(401, "login", "Log in to CutCraft-Web first.").into_response();
         }
         Identity::User {
             must_change: true, ..
@@ -258,7 +262,7 @@ async fn guard(State(app): State<App>, mut request: Request, next: Next) -> Resp
             return ApiError::new(
                 403,
                 "cross-origin",
-                "Requests must come from cameo-pi's own pages.",
+                "Requests must come from CutCraft-Web's own pages.",
             )
             .into_response();
         }
@@ -334,7 +338,7 @@ pub fn router(app: App) -> Router {
             "/api/v1/fonts/upload",
             post(crate::design::font_api::upload)
                 .layer(axum::extract::DefaultBodyLimit::max(
-                    cameo_pi_core::fonts::MAX_FONT_BYTES,
+                    cutcraft_web_core::fonts::MAX_FONT_BYTES,
                 ))
                 .layer(middleware::from_fn_with_state(
                     app.clone(),
@@ -473,8 +477,8 @@ pub fn router(app: App) -> Router {
         )
         .nest_service("/mcp", crate::mcp::service(app.clone()))
         .layer(axum::extract::DefaultBodyLimit::max(
-            cameo_pi_core::validate::MAX_PROJECT_BYTES
-                + cameo_pi_core::validate::MAX_PLAN_BYTES
+            cutcraft_web_core::validate::MAX_PROJECT_BYTES
+                + cutcraft_web_core::validate::MAX_PLAN_BYTES
                 + 64 * 1024,
         ))
         .layer(middleware::from_fn_with_state(app.clone(), guard))
@@ -596,7 +600,7 @@ struct TurnBody {
 
 #[derive(Deserialize)]
 struct CutPreviewQuery {
-    kind: cameo_pi_core::cutter::Kind,
+    kind: cutcraft_web_core::cutter::Kind,
 }
 async fn cut_preview(
     State(app): State<App>,
@@ -629,7 +633,7 @@ async fn queue(
 #[derive(Deserialize)]
 struct CancelReviewBody {
     #[serde(flatten)]
-    request: cameo_pi_core::cutter::CancelReview,
+    request: cutcraft_web_core::cutter::CancelReview,
     key: String,
 }
 async fn cancel_review(
@@ -652,7 +656,7 @@ async fn cancel_review(
 #[derive(Deserialize)]
 struct ReplaceCutBody {
     #[serde(flatten)]
-    request: cameo_pi_core::cutter::ReplaceTurn,
+    request: cutcraft_web_core::cutter::ReplaceTurn,
     key: String,
 }
 async fn replace_cut(
@@ -734,7 +738,7 @@ async fn start_result(
 async fn pause(State(app): State<App>, Path(id): Path<String>) -> Result<Json<Value>> {
     blocking(move || Ok(Json(json!(app.service.pause(&id)?)))).await
 }
-/// "It's fresh material": a mat loaded while cameo-pi wasn't watching counts as fresh (spec §8.2).
+/// "It's fresh material": a mat loaded while CutCraft-Web wasn't watching counts as fresh (spec §8.2).
 async fn mat_fresh(
     State(app): State<App>,
     Path(id): Path<String>,
@@ -1043,7 +1047,7 @@ async fn delete_job(State(app): State<App>, Path(id): Path<String>) -> Result<Js
     .await
 }
 
-/// Downloads are attachments, never shown inside cameo-pi's pages (spec §14.3). The preview is
+/// Downloads are attachments, never shown inside CutCraft-Web's pages (spec §14.3). The preview is
 /// drawn by the Pi, so it may be shown, but only as an image.
 async fn download(
     State(app): State<App>,
@@ -1277,7 +1281,7 @@ async fn remove_key(
 }
 
 /// The web interface's own pages and files, built into the binary: nothing is fetched from
-/// anywhere else, and the policy allows only cameo-pi's own scripts and styles (spec §14.3).
+/// anywhere else, and the policy allows only CutCraft-Web's own scripts and styles (spec §14.3).
 const PAGE_POLICY: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; \
     img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; \
     form-action 'self'; frame-ancestors 'none'";
@@ -1765,7 +1769,7 @@ pub fn redirect_router(https_port: String) -> Router {
             let host = headers
                 .get(header::HOST)
                 .and_then(|h| h.to_str().ok())
-                .unwrap_or("cameo-pi.local");
+                .unwrap_or("cutcraft.local");
             let bare = if host.starts_with('[') {
                 host.split(']')
                     .next()

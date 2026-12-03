@@ -8,4 +8,4 @@
 /apps/server/web/desktop/pkg/
 
 # Local service state contains designs and private keys.
-/cameo-pi-data/
+/cutcraft-web-data/

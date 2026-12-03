@@ -1,24 +1,24 @@
-//! Every action cameo-pi offers, in one place (spec §5): the web interface, the protocol and MCP
+//! Every action CutCraft-Web offers, in one place (spec §5): the web interface, the protocol and MCP
 //! all call these, so they share one validated path and one state.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use cameo_pi_core::cutter::{
-    Actor, Answer, Finished, JobRef, Kind, Refusal, ReplaceTurn, StartAction, StartRequest,
-};
-use cameo_pi_core::library::{
-    HistoryEntry, JobDetails, Library, LibraryError, Listing, REVISION_SCHEMA, RevisionFiles,
-    RevisionMeta,
-};
-use cameo_pi_core::runnable::Runnable;
-use cameo_pi_core::validate;
-use cameo_pi_core::worker::{Shared, lock};
 use cutcraft_device::gpgl::CAMEO_1;
 use cutcraft_job::{MachineProfile, ProjectFile};
 use cutcraft_path::CutPlan;
 use cutcraft_sim::{Media, Simulator};
+use cutcraft_web_core::cutter::{
+    Actor, Answer, Finished, JobRef, Kind, Refusal, ReplaceTurn, StartAction, StartRequest,
+};
+use cutcraft_web_core::library::{
+    HistoryEntry, JobDetails, Library, LibraryError, Listing, REVISION_SCHEMA, RevisionFiles,
+    RevisionMeta,
+};
+use cutcraft_web_core::runnable::Runnable;
+use cutcraft_web_core::validate;
+use cutcraft_web_core::worker::{Shared, lock};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -139,9 +139,9 @@ pub struct Service {
     _authority: std::fs::File,
     queues: crate::queues::Store,
     /// Shared by every Start path; the updater closes admission before draining.
-    pub updates: cameo_pi_core::update::UpdateGate,
+    pub updates: cutcraft_web_core::update::UpdateGate,
     pub library: Library,
-    pub(crate) journal: Arc<cameo_pi_core::journal::Journal>,
+    pub(crate) journal: Arc<cutcraft_web_core::journal::Journal>,
     pub(crate) copies: crate::copies::Store,
     pub cutters: Vec<CutterEntry>,
     pub keys: Keys,
@@ -205,7 +205,7 @@ impl Service {
         let users = Users::open(&data.join("private"))
             .map_err(|e| ApiError::new(500, "storage", e.to_string()))?;
         let (journal, records) =
-            cameo_pi_core::journal::Journal::open(data.join("private/executions"))
+            cutcraft_web_core::journal::Journal::open(data.join("private/executions"))
                 .map_err(|e| ApiError::new(500, "storage", e.to_string()))?;
         for record in &records {
             if let Some(entry) = cutters.iter().find(|c| c.id == record.cutter) {
@@ -263,7 +263,7 @@ impl Service {
             queues,
             journal: Arc::new(journal),
             boot,
-            updates: cameo_pi_core::update::UpdateGate::default(),
+            updates: cutcraft_web_core::update::UpdateGate::default(),
             library,
             copies: crate::copies::Store::open(data.join("private/cut-copies"))?,
             cutters,
@@ -432,7 +432,7 @@ impl Service {
     pub fn cancel_review(
         &self,
         cutter: &str,
-        request: cameo_pi_core::cutter::CancelReview,
+        request: cutcraft_web_core::cutter::CancelReview,
         actor: Actor,
         key: &str,
     ) -> Result<Answer> {
@@ -483,7 +483,7 @@ impl Service {
         }
         if let Some((entry, turn)) = targets.pop() {
             let mut cutter = lock(&entry.shared);
-            let request = cameo_pi_core::cutter::CancelReview {
+            let request = cutcraft_web_core::cutter::CancelReview {
                 boot: cutter.boot().into(),
                 turn,
                 action_epoch: cutter.action_epoch(),
@@ -813,7 +813,7 @@ impl Service {
                 lock(&entry.shared).abort_start(&execution.id);
                 let _ = self.journal.ended(
                     &execution.id,
-                    &cameo_pi_core::cutter::Ended::NotRun {
+                    &cutcraft_web_core::cutter::Ended::NotRun {
                         reason: "The queue could not be recorded before sending.".into(),
                     },
                 );
@@ -991,10 +991,10 @@ impl Service {
             eprintln!("cutcraft-web: the queue checkpoint could not be written");
         }
         let ended = match &finished.ended {
-            cameo_pi_core::cutter::Ended::Finished => "finished",
-            cameo_pi_core::cutter::Ended::Stopped => "stopped",
-            cameo_pi_core::cutter::Ended::Interrupted { .. } => "interrupted",
-            cameo_pi_core::cutter::Ended::NotRun { .. } => "not-run",
+            cutcraft_web_core::cutter::Ended::Finished => "finished",
+            cutcraft_web_core::cutter::Ended::Stopped => "stopped",
+            cutcraft_web_core::cutter::Ended::Interrupted { .. } => "interrupted",
+            cutcraft_web_core::cutter::Ended::NotRun { .. } => "not-run",
         };
         let entry = HistoryEntry {
             at: std::time::SystemTime::now()
@@ -1055,7 +1055,7 @@ impl Service {
     }
 
     /// What's in Recently deleted (spec §7.4).
-    pub fn deleted(&self) -> Result<Vec<cameo_pi_core::library::DeletedItem>> {
+    pub fn deleted(&self) -> Result<Vec<cutcraft_web_core::library::DeletedItem>> {
         Ok(self.library.deleted()?)
     }
 

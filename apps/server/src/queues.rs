@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use cameo_pi_core::cutter::QueueState;
-use cameo_pi_core::journal::write_atomic;
+use cutcraft_web_core::cutter::QueueState;
+use cutcraft_web_core::journal::write_atomic;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -92,7 +92,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cameo_pi_core::cutter::{Actor, Cutter, JobRef};
+    use cutcraft_web_core::cutter::{Actor, Cutter, JobRef};
 
     #[test]
     fn late_snapshots_cannot_overwrite_a_newer_queue() {

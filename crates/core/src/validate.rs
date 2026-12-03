@@ -73,7 +73,7 @@ pub fn validate(
         .and_then(|v| v.get("schema_version").and_then(|s| s.as_u64()));
     if schema != Some(u64::from(PLAN_SCHEMA_VERSION)) {
         return refuse(format!(
-            "This cut plan's format ({}) isn't one cameo-pi supports. Update cameo-pi, or send \
+            "This cut plan's format ({}) isn't one CutCraft-Web supports. Update CutCraft-Web, or send \
              it again from CutCraft.",
             schema.map_or("unknown".into(), |s| s.to_string())
         ));
@@ -84,7 +84,7 @@ pub fn validate(
     // Limits on size before any geometry work.
     let points: usize = plan.operations.iter().map(|o| o.path().len()).sum();
     if plan.operations.len() > MAX_OPERATIONS || points > MAX_POINTS {
-        return refuse("The cut plan is too large for cameo-pi.");
+        return refuse("The cut plan is too large for CutCraft-Web.");
     }
 
     // The plan belongs to this project.
@@ -102,7 +102,7 @@ pub fn validate(
         return refuse("The cut plan's settings don't match its project.");
     }
     if plan.mat == Mat::Roll {
-        return refuse("Cutting from a roll isn't supported on cameo-pi yet.");
+        return refuse("Cutting from a roll isn't supported yet.");
     }
     let material = &plan.material;
     if !(model.force_range.0..=model.force_range.1).contains(&material.force)
@@ -165,7 +165,7 @@ pub fn validate(
         false
     } else {
         return refuse(format!(
-            "Plans from CutCraft {planner:?} aren't supported. Update cameo-pi."
+            "Plans from CutCraft {planner:?} aren't supported. Update CutCraft-Web."
         ));
     };
 

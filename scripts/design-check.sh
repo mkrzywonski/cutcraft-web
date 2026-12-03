@@ -11,7 +11,7 @@ work=$(mktemp -d)
 server_pid=
 cleanup() { [[ -n $server_pid ]] && kill "$server_pid" 2>/dev/null; wait 2>/dev/null || true; rm -rf "$work"; }
 trap cleanup EXIT
-cargo build --locked -q -p cameo-pi
+cargo build --locked -q -p cutcraft-web
 port=18495
 target/debug/cutcraft-web --practice --insecure-http --data "$work/data" --listen "127.0.0.1:$port" \
   >"$work/log" 2>&1 &

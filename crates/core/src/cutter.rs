@@ -237,7 +237,7 @@ pub enum Refusal {
     StaleRevision,
     /// The mat was unloaded or replaced since the page was shown.
     StaleMat,
-    /// cameo-pi restarted since the page was shown.
+    /// CutCraft-Web restarted since the page was shown.
     StaleBoot,
     /// The mat is fresh, but the cutter's status hasn't settled since the last cut or load.
     Settling,
@@ -292,7 +292,7 @@ impl Refusal {
             }
             Self::StaleEpoch { .. } => "Things changed; check the cutter again.".into(),
             Self::StaleBoot => {
-                "cameo-pi restarted since this page was shown; check the cutter again.".into()
+                "CutCraft-Web restarted since this page was shown; check the cutter again.".into()
             }
             Self::Settling => {
                 "The cutter is still checking the mat; try again in a few seconds.".into()
@@ -2367,7 +2367,7 @@ mod tests {
 
     #[test]
     fn a_person_can_confirm_an_unseen_mat_fresh_but_never_a_used_one() {
-        // A mat loaded while cameo-pi restarted: Ready all along, never seen going in.
+        // A mat loaded while CutCraft-Web restarted: Ready all along, never seen going in.
         let mut c = Cutter::new("workshop", "Workshop Cameo", "b1");
         c.connected();
         assert!(matches!(

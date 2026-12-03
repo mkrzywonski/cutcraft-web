@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "apps/*"]
 
 [workspace.package]
-version = "0.28.0"
+version = "0.28.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"
@@ -19,7 +19,7 @@ cutcraft-job = { path = "crates/job" }
 cutcraft-path = { path = "crates/path" }
 cutcraft-control = { path = "crates/control" }
 cutcraft-sim = { path = "crates/sim" }
-cameo-pi-core = { path = "crates/cameo-pi-core" }
+cutcraft-web-core = { path = "crates/core" }
 cutcraft-web-protocol = { path = "crates/protocol" }
 # The design engine: the one external code dependency, pinned to a full commit.
 vectorcraft-engine = { git = "https://github.com/storytold/vectorcraft", rev = "fa4e42762bf4e2b81d60c1043b2b729223d07fe7" }
@@ -62,8 +62,6 @@ rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"]
 hyper = { version = "1", features = ["client", "server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "server", "http1", "service"] }
 http-body-util = "0.1"
-# Bonjour discovery (_cameo-pi._tcp), pure Rust.
-mdns-sd = "0.21"
 rmcp = { version = "=3.9.0", default-features = false, features = ["server", "client", "transport-streamable-http-server", "transport-streamable-http-client-reqwest", "transport-io"] }
 # Backups over SFTP, optionally encrypted with age. Established libraries, no crypto of ours.
 russh = { version = "0.65", default-features = false, features = ["ring", "rsa"] }

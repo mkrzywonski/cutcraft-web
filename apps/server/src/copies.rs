@@ -5,10 +5,10 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use cameo_pi_core::{journal::write_atomic, validate};
 use cutcraft_device::gpgl::CAMEO_1;
 use cutcraft_job::{MachineProfile, ProjectFile};
 use cutcraft_path::CutPlan;
+use cutcraft_web_core::{journal::write_atomic, validate};
 use cutcraft_web_protocol::{CommandReply, CommandRequest, CutCopy, codes};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -175,16 +175,18 @@ impl Store {
                 })?;
                 let test = cutcraft_path::test_cut_plan(&project.project, &sheet.id, at)
                     .map_err(ApiError::bad_request)?;
-                cameo_pi_core::runnable::Runnable::new(&test, &CAMEO_1, machine).map_err(|ds| {
-                    ApiError::new(
-                        422,
-                        "not-cut-ready",
-                        ds.iter()
-                            .map(|d| d.message.clone())
-                            .collect::<Vec<_>>()
-                            .join(" "),
-                    )
-                })?;
+                cutcraft_web_core::runnable::Runnable::new(&test, &CAMEO_1, machine).map_err(
+                    |ds| {
+                        ApiError::new(
+                            422,
+                            "not-cut-ready",
+                            ds.iter()
+                                .map(|d| d.message.clone())
+                                .collect::<Vec<_>>()
+                                .join(" "),
+                        )
+                    },
+                )?;
                 let digest = format!(
                     "{:x}",
                     Sha256::digest(serde_json::to_vec(&plan).map_err(storage)?)
@@ -263,7 +265,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("copies");
         let store = Store::open(path.clone()).unwrap();
-        let (project, plan) = cameo_pi_core::fixtures::upload();
+        let (project, plan) = cutcraft_web_core::fixtures::upload();
         let request = CommandRequest {
             id: "cut.copy".into(),
             params: serde_json::json!({}),

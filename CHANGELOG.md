@@ -4,6 +4,12 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.28.1 — 2026-12-02
+
+- CutCraft-Web's messages, MCP server name and certificate no longer say cameo-pi. The server answers to `cutcraft.local` (plus this machine's `<hostname>.local` and `localhost`, as before), and its default data folder is `/var/lib/cutcraft-web` when installed as a service, otherwise `./cutcraft-web-data`.
+- The Cargo package is `cutcraft-web`, like the program, and the imported core crate is `cutcraft-web-core` in `crates/core`.
+- Restore and Back up refuse a cameo-pi (version one) backup folder instead of converting it.
+
 ## 0.28.0 — 2026-12-02
 
 - Removed what only connected the old CutCraft desktop app to cameo-pi, which was never released:

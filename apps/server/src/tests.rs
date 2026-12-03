@@ -6,9 +6,9 @@ use std::sync::{Arc, Mutex};
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use cameo_pi_core::cutter::Cutter;
-use cameo_pi_core::worker::{SimLink, Worker, lock};
 use cutcraft_sim::{Clock as SimClock, Media, Profile, Scenario, Simulator};
+use cutcraft_web_core::cutter::Cutter;
+use cutcraft_web_core::worker::{SimLink, Worker, lock};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -49,7 +49,7 @@ fn harness() -> Harness {
         app: App {
             design,
             service: Arc::new(service),
-            names: Names(vec!["cameo-pi.local".into()]),
+            names: Names(vec!["cutcraft.local".into()]),
             events,
             seq: Arc::new(AtomicU64::new(0)),
             secure: false,
@@ -62,13 +62,13 @@ fn harness() -> Harness {
 
 const TOKEN: &str = "test-token";
 
-/// A request from cameo-pi's own page: right Host and Origin, and the CSRF token.
+/// A request from the app's own page: right Host and Origin, and the CSRF token.
 fn page(method: &str, uri: &str, body: Value) -> Request<Body> {
     Request::builder()
         .method(method)
         .uri(uri)
-        .header(header::HOST, "cameo-pi.local")
-        .header(header::ORIGIN, "http://cameo-pi.local")
+        .header(header::HOST, "cutcraft.local")
+        .header(header::ORIGIN, "http://cutcraft.local")
         .header(header::COOKIE, format!("cpi_csrf={TOKEN}"))
         .header("x-csrf-token", TOKEN)
         .header(header::CONTENT_TYPE, "application/json")
@@ -93,11 +93,11 @@ fn get(uri: &str, host: &str) -> Request<Body> {
 }
 
 #[tokio::test]
-async fn only_cameo_pis_own_names_and_ip_addresses_are_answered() {
+async fn only_its_own_names_and_ip_addresses_are_answered() {
     let h = harness();
     let (status, _) = send(&h.app, get("/api/v1/state", "evil.example")).await;
     assert_eq!(status, StatusCode::MISDIRECTED_REQUEST);
-    for host in ["cameo-pi.local", "192.0.2.20:8080", "[::1]:8080"] {
+    for host in ["cutcraft.local", "192.0.2.20:8080", "[::1]:8080"] {
         let (status, body) = send(&h.app, get("/api/v1/state", host)).await;
         assert_eq!(status, StatusCode::OK, "{host}");
         assert_eq!(body["cutters"][0]["id"], "practice");
@@ -212,7 +212,7 @@ async fn a_program_uses_a_key_made_in_settings() {
         Request::builder()
             .method("POST")
             .uri(uri)
-            .header(header::HOST, "cameo-pi.local")
+            .header(header::HOST, "cutcraft.local")
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(body.to_string()))
             .unwrap()
@@ -245,7 +245,7 @@ async fn a_program_uses_a_key_made_in_settings() {
 }
 
 fn multipart(fields: &[(&str, &[u8])]) -> (String, Vec<u8>) {
-    let boundary = "cameo-pi-test-boundary";
+    let boundary = "cutcraft-web-test-boundary";
     let mut body = Vec::new();
     for (name, value) in fields {
         body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
@@ -261,11 +261,11 @@ fn multipart(fields: &[(&str, &[u8])]) -> (String, Vec<u8>) {
 }
 
 async fn upload(app: &App, key: &str) -> (StatusCode, Value) {
-    let (project, plan) = cameo_pi_core::fixtures::upload();
+    let (project, plan) = cutcraft_web_core::fixtures::upload();
     let (kind, body) = multipart(&[
         ("folder", b""),
         ("name", b"Square"),
-        ("planner", cameo_pi_core::validate::PLANNER.as_bytes()),
+        ("planner", cutcraft_web_core::validate::PLANNER.as_bytes()),
         ("key", key.as_bytes()),
         ("project", &project),
         ("plan", &plan),
@@ -282,13 +282,13 @@ fn record_outcome_fixture(
     app: &App,
     owner: &str,
     number: usize,
-    ended: Option<cameo_pi_core::cutter::Ended>,
+    ended: Option<cutcraft_web_core::cutter::Ended>,
 ) {
-    use cameo_pi_core::{
+    use cutcraft_web_core::{
         cutter::{Actor, Execution, JobRef, Kind},
         runnable::Runnable,
     };
-    let (_, plan) = cameo_pi_core::fixtures::upload();
+    let (_, plan) = cutcraft_web_core::fixtures::upload();
     let plan = serde_json::from_slice(&plan).unwrap();
     let run = Runnable::new(&plan, &cutcraft_device::gpgl::CAMEO_1, &app.service.machine).unwrap();
     let execution = Execution {
@@ -317,7 +317,7 @@ fn record_outcome_fixture(
 
 #[tokio::test]
 async fn cut_reports_distinguish_terminal_states_without_leaking_request_secrets() {
-    use cameo_pi_core::cutter::Ended;
+    use cutcraft_web_core::cutter::Ended;
     let h = harness();
     for (n, ended) in [
         None,
@@ -338,7 +338,7 @@ async fn cut_reports_distinguish_terminal_states_without_leaking_request_secrets
     record_outcome_fixture(&h.app, "other-owner", 10, Some(Ended::Finished));
     let response = send_raw(
         &h.app,
-        get("/api/v1/cutters/practice/history", "cameo-pi.local"),
+        get("/api/v1/cutters/practice/history", "cutcraft.local"),
     )
     .await;
     assert_eq!(response.status(), StatusCode::OK);
@@ -374,7 +374,7 @@ async fn cut_reports_distinguish_terminal_states_without_leaking_request_secrets
 
 #[tokio::test]
 async fn problem_report_allowlist_omits_raw_errors_and_other_peoples_plan() {
-    use cameo_pi_core::cutter::{Actor, Ended, JobRef};
+    use cutcraft_web_core::cutter::{Actor, Ended, JobRef};
     let h = harness();
     record_outcome_fixture(
         &h.app,
@@ -386,7 +386,7 @@ async fn problem_report_allowlist_omits_raw_errors_and_other_peoples_plan() {
     );
     let (status, history) = send(
         &h.app,
-        get("/api/v1/cutters/practice/history", "cameo-pi.local"),
+        get("/api/v1/cutters/practice/history", "cutcraft.local"),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -421,7 +421,7 @@ async fn problem_report_allowlist_omits_raw_errors_and_other_peoples_plan() {
         .unwrap();
     let response = send_raw(
         &h.app,
-        get("/api/v1/cutters/practice/report", "cameo-pi.local"),
+        get("/api/v1/cutters/practice/report", "cutcraft.local"),
     )
     .await;
     assert_eq!(response.status(), StatusCode::OK);
@@ -513,7 +513,7 @@ async fn upload_queue_test_cut_then_cut_on_the_practice_cutter() {
     let (_, again) = upload(&h.app, "u1").await;
     assert_eq!(again["id"], job_id, "a retried upload makes no second job");
 
-    let (_, listing) = send(&h.app, get("/api/v1/library", "cameo-pi.local")).await;
+    let (_, listing) = send(&h.app, get("/api/v1/library", "cutcraft.local")).await;
     assert_eq!(listing["jobs"][0]["name"], "Square");
 
     // A mat seen loading on the practice cutter.
@@ -545,7 +545,7 @@ async fn upload_queue_test_cut_then_cut_on_the_practice_cutter() {
     let start = |kind: &str, key: &str| {
         let v = view();
         let generation = match v.mat {
-            cameo_pi_core::mat::Mat::Fresh(g) => g,
+            cutcraft_web_core::mat::Mat::Fresh(g) => g,
             other => panic!("mat {other:?}"),
         };
         page(
@@ -562,7 +562,7 @@ async fn upload_queue_test_cut_then_cut_on_the_practice_cutter() {
         "revision": 1, "generation": 1, "action_epoch": original.action_epoch, "key": "s1"});
     let (missing, missing_body) = send(
         &h.app,
-        get("/api/v1/cutters/practice/starts/s1", "cameo-pi.local"),
+        get("/api/v1/cutters/practice/starts/s1", "cutcraft.local"),
     )
     .await;
     assert_eq!(missing, StatusCode::NOT_FOUND);
@@ -577,7 +577,7 @@ async fn upload_queue_test_cut_then_cut_on_the_practice_cutter() {
     assert_eq!(while_running, started);
     let (status, lookup) = send(
         &h.app,
-        get("/api/v1/cutters/practice/starts/s1", "cameo-pi.local"),
+        get("/api/v1/cutters/practice/starts/s1", "cutcraft.local"),
     )
     .await;
     assert_eq!((status, lookup), (StatusCode::OK, started.clone()));
@@ -606,11 +606,11 @@ async fn upload_queue_test_cut_then_cut_on_the_practice_cutter() {
     h.worker.step();
     let v = view();
     assert!(v.turn.is_none(), "the main cut ended the turn");
-    assert!(matches!(v.mat, cameo_pi_core::mat::Mat::Used(_)));
+    assert!(matches!(v.mat, cutcraft_web_core::mat::Mat::Used(_)));
 
     let (history_status, history) = send(
         &h.app,
-        get("/api/v1/cutters/practice/history", "cameo-pi.local"),
+        get("/api/v1/cutters/practice/history", "cutcraft.local"),
     )
     .await;
     assert_eq!(history_status, StatusCode::OK);
@@ -682,7 +682,7 @@ async fn downloads_are_attachments_and_the_design_is_the_original() {
     let fetch = |what: &str| {
         get(
             &format!("/api/v1/jobs/{id}/revisions/1/{what}"),
-            "cameo-pi.local",
+            "cutcraft.local",
         )
     };
 
@@ -696,7 +696,7 @@ async fn downloads_are_attachments_and_the_design_is_the_original() {
         .to_owned();
     assert!(disposition.starts_with("attachment;"), "{disposition}");
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    assert_eq!(&bytes[..], cameo_pi_core::fixtures::SVG);
+    assert_eq!(&bytes[..], cutcraft_web_core::fixtures::SVG);
 
     let response = router(h.app.clone())
         .oneshot(fetch("preview"))
@@ -724,7 +724,7 @@ async fn downloads_are_attachments_and_the_design_is_the_original() {
 #[tokio::test]
 async fn an_invalid_upload_is_refused_and_stores_nothing() {
     let h = harness();
-    let (project, _) = cameo_pi_core::fixtures::upload();
+    let (project, _) = cutcraft_web_core::fixtures::upload();
     let (kind, body) = multipart(&[
         ("name", b"Bad"),
         ("planner", b"1.2.1 (b6aad51)"),
@@ -739,7 +739,7 @@ async fn an_invalid_upload_is_refused_and_stores_nothing() {
         .insert(header::CONTENT_TYPE, kind.parse().unwrap());
     let (status, body) = send(&h.app, request).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-    let (_, listing) = send(&h.app, get("/api/v1/library", "cameo-pi.local")).await;
+    let (_, listing) = send(&h.app, get("/api/v1/library", "cutcraft.local")).await;
     assert_eq!(listing["jobs"].as_array().unwrap().len(), 0);
 }
 
@@ -783,7 +783,7 @@ async fn creating_the_first_user_ends_open_mode() {
     let h = harness();
     // Open mode: anyone may look and act.
     assert_eq!(
-        send(&h.app, get("/api/v1/state", "cameo-pi.local")).await.0,
+        send(&h.app, get("/api/v1/state", "cutcraft.local")).await.0,
         StatusCode::OK
     );
     let response = send_raw(
@@ -799,16 +799,16 @@ async fn creating_the_first_user_ends_open_mode() {
     let sam = session_from(&response);
 
     // Now nobody without a session gets in, except to log in.
-    let (status, body) = send(&h.app, get("/api/v1/state", "cameo-pi.local")).await;
+    let (status, body) = send(&h.app, get("/api/v1/state", "cutcraft.local")).await;
     assert_eq!(
         (status, body["error"].as_str()),
         (StatusCode::UNAUTHORIZED, Some("login"))
     );
-    let mut me = get("/api/v1/me", "cameo-pi.local");
+    let mut me = get("/api/v1/me", "cutcraft.local");
     me = with_session(me, &sam);
     let (_, body) = send(&h.app, me).await;
     assert_eq!(body["user"], "Sam");
-    let state = with_session(get("/api/v1/state", "cameo-pi.local"), &sam);
+    let state = with_session(get("/api/v1/state", "cutcraft.local"), &sam);
     assert_eq!(send(&h.app, state).await.0, StatusCode::OK);
 
     // Open mode is over for good: a second "first user" is refused.
@@ -857,7 +857,7 @@ async fn a_new_user_must_change_their_password_and_only_admins_manage_users() {
     .await;
     assert_eq!(login.status(), StatusCode::OK);
     let alex = session_from(&login);
-    let state = with_session(get("/api/v1/state", "cameo-pi.local"), &alex);
+    let state = with_session(get("/api/v1/state", "cutcraft.local"), &alex);
     let (status, body) = send(&h.app, state).await;
     assert_eq!(
         (status, body["error"].as_str()),
@@ -873,17 +873,17 @@ async fn a_new_user_must_change_their_password_and_only_admins_manage_users() {
         &alex,
     );
     assert_eq!(send(&h.app, change).await.0, StatusCode::OK);
-    let state = with_session(get("/api/v1/state", "cameo-pi.local"), &alex);
+    let state = with_session(get("/api/v1/state", "cutcraft.local"), &alex);
     assert_eq!(send(&h.app, state).await.0, StatusCode::OK);
 
     // Alex is a user, not an admin.
-    let users = with_session(get("/api/v1/users", "cameo-pi.local"), &alex);
+    let users = with_session(get("/api/v1/users", "cutcraft.local"), &alex);
     assert_eq!(send(&h.app, users).await.0, StatusCode::FORBIDDEN);
 
     // Removing Alex ends their session at once.
     let remove = with_session(page("DELETE", "/api/v1/users/Alex", json!({})), &sam);
     assert_eq!(send(&h.app, remove).await.0, StatusCode::OK);
-    let state = with_session(get("/api/v1/state", "cameo-pi.local"), &alex);
+    let state = with_session(get("/api/v1/state", "cutcraft.local"), &alex);
     assert_eq!(send(&h.app, state).await.0, StatusCode::UNAUTHORIZED);
 }
 
@@ -921,7 +921,7 @@ async fn a_programs_key_belongs_to_its_user_and_ends_with_them() {
     assert_eq!(status, StatusCode::OK, "{made}");
     let key = made["key"].as_str().unwrap().to_owned();
     let with_key = || {
-        let mut r = get("/api/v1/state", "cameo-pi.local");
+        let mut r = get("/api/v1/state", "cutcraft.local");
         r.headers_mut().insert(
             header::AUTHORIZATION,
             format!("Bearer {key}").parse().unwrap(),
@@ -960,7 +960,7 @@ fn review_parallel_uploads_must_not_share_staging_files() {
     use crate::service::Upload;
     let h = harness();
     let service = h.app.service.clone();
-    let (project, plan) = cameo_pi_core::fixtures::upload();
+    let (project, plan) = cutcraft_web_core::fixtures::upload();
     let barrier = Arc::new(std::sync::Barrier::new(8));
     let handles: Vec<_> = (0..8)
         .map(|i| {
@@ -975,7 +975,7 @@ fn review_parallel_uploads_must_not_share_staging_files() {
                         folder: vec![],
                         name: format!("job-{i}"),
                         job_id: None,
-                        planner: cameo_pi_core::validate::PLANNER.into(),
+                        planner: cutcraft_web_core::validate::PLANNER.into(),
                         project,
                         plan,
                         key: format!("upload-{i:03}"),
@@ -997,7 +997,7 @@ fn simultaneous_uploads_with_the_same_key_make_one_job() {
     use crate::service::Upload;
     let h = harness();
     let service = h.app.service.clone();
-    let (project, plan) = cameo_pi_core::fixtures::upload();
+    let (project, plan) = cutcraft_web_core::fixtures::upload();
     let barrier = Arc::new(std::sync::Barrier::new(8));
     let handles: Vec<_> = (0..8)
         .map(|_| {
@@ -1010,7 +1010,7 @@ fn simultaneous_uploads_with_the_same_key_make_one_job() {
                         folder: vec![],
                         name: "Same".into(),
                         job_id: None,
-                        planner: cameo_pi_core::validate::PLANNER.into(),
+                        planner: cutcraft_web_core::validate::PLANNER.into(),
                         project,
                         plan,
                         key: "one-key".into(),
@@ -1036,7 +1036,7 @@ async fn desktop_bundle_is_served_or_explicitly_unavailable_in_a_native_only_bui
         "/desktop/pkg/cutcraft_ui.js",
         "/desktop/pkg/cutcraft_ui_bg.wasm",
     ] {
-        let response = send_raw(&h.app, get(path, "cameo-pi.local")).await;
+        let response = send_raw(&h.app, get(path, "cutcraft.local")).await;
         assert_eq!(
             response.status(),
             if cfg!(desktop_assets) {
@@ -1057,7 +1057,7 @@ async fn desktop_bundle_is_served_or_explicitly_unavailable_in_a_native_only_bui
             assert!(body.starts_with(b"\0asm"));
         }
     }
-    let response = send_raw(&h.app, get("/desktop/pkg/unknown-file", "cameo-pi.local")).await;
+    let response = send_raw(&h.app, get("/desktop/pkg/unknown-file", "cutcraft.local")).await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
 
@@ -1076,7 +1076,7 @@ async fn hashed_assets_are_public_immutable_compressed_and_conditionally_cached(
     .await;
     for (name, mime, plain, compressed) in crate::http::desktop_bundle::ASSETS {
         let path = format!("/desktop/assets/{name}");
-        let response = send_raw(&h.app, get(&path, "cameo-pi.local")).await;
+        let response = send_raw(&h.app, get(&path, "cutcraft.local")).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()[header::CONTENT_TYPE], *mime);
         assert_eq!(
@@ -1095,7 +1095,7 @@ async fn hashed_assets_are_public_immutable_compressed_and_conditionally_cached(
                 .as_ref(),
             *plain
         );
-        let mut request = get(&path, "cameo-pi.local");
+        let mut request = get(&path, "cutcraft.local");
         request
             .headers_mut()
             .insert(header::ACCEPT_ENCODING, "gzip".parse().unwrap());
@@ -1112,7 +1112,7 @@ async fn hashed_assets_are_public_immutable_compressed_and_conditionally_cached(
                 .as_ref(),
             *compressed
         );
-        let mut request = get(&path, "cameo-pi.local");
+        let mut request = get(&path, "cutcraft.local");
         request
             .headers_mut()
             .insert(header::ACCEPT_ENCODING, "gzip".parse().unwrap());
@@ -1132,16 +1132,16 @@ async fn hashed_assets_are_public_immutable_compressed_and_conditionally_cached(
                 .to_bytes()
                 .is_empty()
         );
-        let mut request = get(&path, "cameo-pi.local");
+        let mut request = get(&path, "cutcraft.local");
         request
             .headers_mut()
             .insert(header::ACCEPT_ENCODING, "gzip;q=0, *;q=1".parse().unwrap());
         let response = send_raw(&h.app, request).await;
         assert!(!response.headers().contains_key(header::CONTENT_ENCODING));
     }
-    let response = send_raw(&h.app, get("/desktop/assets/unknown.js", "cameo-pi.local")).await;
+    let response = send_raw(&h.app, get("/desktop/assets/unknown.js", "cutcraft.local")).await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
-    let response = send_raw(&h.app, get("/desktop", "cameo-pi.local")).await;
+    let response = send_raw(&h.app, get("/desktop", "cutcraft.local")).await;
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
 }
 
@@ -1159,12 +1159,12 @@ async fn the_web_interface_loads_before_login_with_a_strict_policy() {
     .await;
     // Logged out: the page and its files still load (it shows the login form)…
     assert_eq!(
-        send_raw(&h.app, get("/", "cameo-pi.local")).await.status(),
+        send_raw(&h.app, get("/", "cutcraft.local")).await.status(),
         StatusCode::SEE_OTHER
     );
     // (Test builds don't bundle the app, so its page may answer "unavailable", never "log in".)
     for path in ["/desktop", "/desktop.js", "/desktop.css", "/icon.svg"] {
-        let response = send_raw(&h.app, get(path, "cameo-pi.local")).await;
+        let response = send_raw(&h.app, get(path, "cutcraft.local")).await;
         assert!(
             [StatusCode::OK, StatusCode::SERVICE_UNAVAILABLE].contains(&response.status()),
             "{path}: {}",
@@ -1183,10 +1183,10 @@ async fn the_web_interface_loads_before_login_with_a_strict_policy() {
             "{policy}"
         );
     }
-    let icon = send_raw(&h.app, get("/icon.svg", "cameo-pi.local")).await;
+    let icon = send_raw(&h.app, get("/icon.svg", "cutcraft.local")).await;
     assert_eq!(icon.status(), StatusCode::OK);
     // …but nothing else does.
-    let (status, _) = send(&h.app, get("/api/v1/library", "cameo-pi.local")).await;
+    let (status, _) = send(&h.app, get("/api/v1/library", "cutcraft.local")).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     // The page script never builds HTML from data.
     let script = include_str!("../web/desktop/desktop.js");
@@ -1206,7 +1206,7 @@ async fn thumbnails_are_cropped_to_the_design_and_shown_inline() {
         &h.app,
         get(
             &format!("/api/v1/jobs/{id}/revisions/1/thumb"),
-            "cameo-pi.local",
+            "cutcraft.local",
         ),
     )
     .await;
@@ -1227,7 +1227,7 @@ async fn thumbnails_are_cropped_to_the_design_and_shown_inline() {
         &h.app,
         get(
             &format!("/api/v1/jobs/{id}/revisions/1/geometry"),
-            "cameo-pi.local",
+            "cutcraft.local",
         ),
     )
     .await;
@@ -1238,7 +1238,7 @@ async fn thumbnails_are_cropped_to_the_design_and_shown_inline() {
 
 /// A second revision of the fixture job, with a different material and blade.
 fn publish_revision_2(app: &App, id: &str) {
-    let (project, _) = cameo_pi_core::fixtures::upload();
+    let (project, _) = cutcraft_web_core::fixtures::upload();
     let mut project: cutcraft_job::ProjectFile = serde_json::from_slice(&project).unwrap();
     project.project.revision += 1;
     project.project.sheets[0].material.blade = 8;
@@ -1251,7 +1251,7 @@ fn publish_revision_2(app: &App, id: &str) {
                 folder: vec![],
                 name: "Square".into(),
                 job_id: Some(id.to_owned()),
-                planner: cameo_pi_core::validate::PLANNER.into(),
+                planner: cutcraft_web_core::validate::PLANNER.into(),
                 project: serde_json::to_vec(&project).unwrap(),
                 plan: serde_json::to_vec(&plan).unwrap(),
                 key: format!("revision-2-{id}"),
@@ -1265,7 +1265,7 @@ fn publish_revision_2(app: &App, id: &str) {
 #[tokio::test]
 async fn a_new_revision_moves_the_turn_and_a_page_showing_the_old_one_starts_nothing() {
     use crate::service::StartBody;
-    use cameo_pi_core::cutter::{Actor, Kind};
+    use cutcraft_web_core::cutter::{Actor, Kind};
     let mut h = harness();
     let (_, j) = upload(&h.app, "revision-1").await;
     let id = j["id"].as_str().unwrap().to_owned();
@@ -1289,7 +1289,7 @@ async fn a_new_revision_moves_the_turn_and_a_page_showing_the_old_one_starts_not
     // The page as it was shown: revision 1, this mat, this epoch.
     let shown = lock(&h.app.service.cutters[0].shared).view();
     let generation = match shown.mat {
-        cameo_pi_core::mat::Mat::Fresh(g) => g,
+        cutcraft_web_core::mat::Mat::Fresh(g) => g,
         other => panic!("mat not fresh: {other:?}"),
     };
     let turn = shown.turn.clone().unwrap();
@@ -1336,7 +1336,7 @@ async fn a_new_revision_moves_the_turn_and_a_page_showing_the_old_one_starts_not
     // The page asks for the turn's own revision: blade 8, and Start for it runs.
     let (status, page) = send(
         &h.app,
-        get(&format!("/api/v1/jobs/{id}?revision=2"), "cameo-pi.local"),
+        get(&format!("/api/v1/jobs/{id}?revision=2"), "cutcraft.local"),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -1344,7 +1344,7 @@ async fn a_new_revision_moves_the_turn_and_a_page_showing_the_old_one_starts_not
     assert!(page["steps"].to_string().contains("Set the blade to 8."));
     let (_, old) = send(
         &h.app,
-        get(&format!("/api/v1/jobs/{id}?revision=1"), "cameo-pi.local"),
+        get(&format!("/api/v1/jobs/{id}?revision=1"), "cutcraft.local"),
     )
     .await;
     assert_eq!(
@@ -1409,7 +1409,7 @@ async fn the_command_line_reset_ends_that_admins_program_keys_in_a_running_serve
     };
     let (sam, ann) = (make("Sam"), make("Ann"));
     let state = |key: &str| {
-        let mut r = get("/api/v1/state", "cameo-pi.local");
+        let mut r = get("/api/v1/state", "cutcraft.local");
         r.headers_mut().insert(
             header::AUTHORIZATION,
             format!("Bearer {key}").parse().unwrap(),
@@ -1418,7 +1418,7 @@ async fn the_command_line_reset_ends_that_admins_program_keys_in_a_running_serve
     };
     assert_eq!(send(&h.app, state(&sam)).await.0, StatusCode::OK);
 
-    // What `cameo-pi reset-admin` does, from another process: the running server's caches
+    // What `cutcraft-web reset-admin` does, from another process: the running server's caches
     // don't see it happen.
     let private = h._dir.path().join("private");
     let (_, temporary) = crate::users::reset_admin(&private, Some("Sam")).unwrap();
@@ -1458,7 +1458,7 @@ async fn a_key_survives_the_key_file_being_kept_but_not_its_users_password_chang
         .create("a program", "Sam", Some(("Sam", &credentials)))
         .unwrap();
     let state = || {
-        let mut r = get("/api/v1/state", "cameo-pi.local");
+        let mut r = get("/api/v1/state", "cutcraft.local");
         r.headers_mut().insert(
             header::AUTHORIZATION,
             format!("Bearer {key}").parse().unwrap(),
@@ -1492,7 +1492,7 @@ async fn an_ai_tool_works_through_mcp_with_a_key() {
         let mut request = Request::builder()
             .method("POST")
             .uri("/mcp")
-            .header(header::HOST, "cameo-pi.local")
+            .header(header::HOST, "cutcraft.local")
             .header(header::CONTENT_TYPE, "application/json")
             .header(header::ACCEPT, "application/json, text/event-stream");
         if let Some(key) = key {
@@ -1544,7 +1544,7 @@ async fn an_ai_tool_works_through_mcp_with_a_key() {
 
     let (status, session, reply) = call(&mcp_router, rpc(None, init, Some(&key), None)).await;
     assert_eq!(status, StatusCode::OK, "{reply}");
-    assert_eq!(reply["result"]["serverInfo"]["name"], "cameo-pi");
+    assert_eq!(reply["result"]["serverInfo"]["name"], "cutcraft-web");
     let session = session.expect("a session");
     let initialized = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
     call(
@@ -1784,7 +1784,7 @@ async fn an_unseen_mat_can_be_confirmed_fresh_through_the_api() {
         h.worker.step();
     }
     let view = lock(&h.app.service.cutters[0].shared).view();
-    assert_eq!(view.mat, cameo_pi_core::mat::Mat::Unseen, "{view:?}");
+    assert_eq!(view.mat, cutcraft_web_core::mat::Mat::Unseen, "{view:?}");
     let (status, answer) = send(
         &h.app,
         page("POST", "/api/v1/cutters/practice/mat-fresh", json!({})),
@@ -1793,7 +1793,7 @@ async fn an_unseen_mat_can_be_confirmed_fresh_through_the_api() {
     assert_eq!(status, StatusCode::OK, "{answer}");
     assert_eq!(answer["answer"], "mat-confirmed");
     let view = lock(&h.app.service.cutters[0].shared).view();
-    assert!(matches!(view.mat, cameo_pi_core::mat::Mat::Fresh(_)));
+    assert!(matches!(view.mat, cutcraft_web_core::mat::Mat::Fresh(_)));
     assert!(view.mat_confirmed_by.is_some());
     let (status, refused) = send(
         &h.app,
@@ -1820,7 +1820,7 @@ fn stored_designs(folder: &std::path::Path) -> usize {
     })
 }
 
-/// A design-session request from cameo-pi's own page, speaking this protocol version.
+/// A design-session request from the app's own page, speaking this protocol version.
 fn design(method: &str, uri: &str, body: Body, session: Option<&str>) -> Request<Body> {
     let mut request = page(method, uri, Value::Null);
     *request.body_mut() = body;
@@ -1987,7 +1987,7 @@ async fn two_people_have_separate_sessions_and_private_areas() {
         &h.app,
         &ids["Sam"],
         100,
-        Some(cameo_pi_core::cutter::Ended::Stopped),
+        Some(cutcraft_web_core::cutter::Ended::Stopped),
     );
     for endpoint in ["history", "report"] {
         for (session, count) in [(Some(sam.as_str()), 1), (Some(alex.as_str()), 0)] {
@@ -2677,7 +2677,7 @@ async fn update_drain_keeps_start_replay_and_stop_available() {
     )
     .await;
     let view = lock(&h.app.service.cutters[0].shared).view();
-    let cameo_pi_core::mat::Mat::Fresh(generation) = view.mat else {
+    let cutcraft_web_core::mat::Mat::Fresh(generation) = view.mat else {
         panic!("not fresh");
     };
     let start = json!({"boot":"t", "kind":"main", "turn":queued["turn"], "job_id":id, "revision":1,
@@ -2742,7 +2742,7 @@ async fn update_drain_keeps_start_replay_and_stop_available() {
         waiting.turn.unwrap().id,
         waiting_turn["turn"].as_str().unwrap()
     );
-    let (_, state) = send(&h.app, get("/api/v1/state", "cameo-pi.local")).await;
+    let (_, state) = send(&h.app, get("/api/v1/state", "cutcraft.local")).await;
     assert_eq!(state["update"], json!({"waiting":true, "ready":true}));
     let (status, refused) = send(
         &h.app,
@@ -2865,14 +2865,14 @@ async fn a_cut_copy_survives_edits_library_revisions_and_closing_the_design() {
         h.worker.step();
     }
     let view = lock(&h.app.service.cutters[0].shared).view();
-    let cameo_pi_core::mat::Mat::Fresh(generation) = view.mat else {
+    let cutcraft_web_core::mat::Mat::Fresh(generation) = view.mat else {
         panic!("not fresh");
     };
     let (status, started) = send(&h.app, page("POST", "/api/v1/cutters/practice/start", json!({"boot":"t", "kind":"main", "turn":queued["turn"],
         "job_id":id, "revision":1, "generation":generation, "action_epoch":view.action_epoch, "key":"copy-start"}))).await;
     assert_eq!(status, StatusCode::OK, "{started}");
     h.worker.step();
-    let records: Vec<cameo_pi_core::journal::Record> =
+    let records: Vec<cutcraft_web_core::journal::Record> =
         std::fs::read_dir(h._dir.path().join("private/executions"))
             .unwrap()
             .map(|entry| {
@@ -2900,7 +2900,7 @@ async fn http_and_mcp_replay_the_same_copy_after_losing_the_worker_checkpoint() 
     let request = json!({"id":"cut.copy", "params":{}, "key":"shared-copy", "incarnation":s["incarnation"], "revision":s["revision"]});
     let first = post_design(&h.app, "/api/v1/design/command", request.clone(), None).await;
     let caller = crate::http::Caller {
-        actor: cameo_pi_core::cutter::Actor {
+        actor: cutcraft_web_core::cutter::Actor {
             principal: "household".into(),
             user: None,
             client: "copy-test".into(),
@@ -3005,7 +3005,7 @@ async fn ready_start(h: &mut Harness, key: &str) -> (String, Value) {
         h.worker.step();
     }
     let view = lock(&h.app.service.cutters[0].shared).view();
-    let cameo_pi_core::mat::Mat::Fresh(generation) = view.mat else {
+    let cutcraft_web_core::mat::Mat::Fresh(generation) = view.mat else {
         panic!("not fresh");
     };
     (
@@ -3051,7 +3051,7 @@ async fn an_acknowledged_start_survives_restart_before_the_driver_takes_it() {
         lock(&shared).take_pending().is_none(),
         "restart restores the answer, never the motion"
     );
-    let records: Vec<cameo_pi_core::journal::Record> =
+    let records: Vec<cutcraft_web_core::journal::Record> =
         std::fs::read_dir(dir.path().join("private/executions"))
             .unwrap()
             .map(|entry| {
@@ -3062,7 +3062,7 @@ async fn an_acknowledged_start_survives_restart_before_the_driver_takes_it() {
     assert_eq!(records[0].outcome.as_ref().unwrap()["ended"], "interrupted");
     // Ordinary library/history removal cannot delete the cutter authority's accepted result.
     service.delete_job(&id).unwrap();
-    let actor = cameo_pi_core::cutter::Actor {
+    let actor = cutcraft_web_core::cutter::Actor {
         principal: "household".into(),
         user: None,
         client: "reconnected".into(),
@@ -3128,7 +3128,7 @@ fn stop_preempts_a_start_blocked_on_record_persistence() {
             let result = service.start(
                 "practice",
                 serde_json::from_value(body).unwrap(),
-                cameo_pi_core::cutter::Actor {
+                cutcraft_web_core::cutter::Actor {
                     principal: "household".into(),
                     user: None,
                     client: "test".into(),
@@ -3153,7 +3153,7 @@ fn stop_preempts_a_start_blocked_on_record_persistence() {
     assert!(h.sim.with_machine(|m| m.trace().is_empty()));
     assert!(matches!(
         service.stop("practice").unwrap(),
-        cameo_pi_core::cutter::Answer::Stopping { .. }
+        cutcraft_web_core::cutter::Answer::Stopping { .. }
     ));
     drop(storage);
     assert!(
@@ -3225,7 +3225,7 @@ async fn an_outstanding_stop_survives_restart_and_source_deletion_without_resumi
         started
     );
     let (_, records) =
-        cameo_pi_core::journal::Journal::open(dir.path().join("private/executions")).unwrap();
+        cutcraft_web_core::journal::Journal::open(dir.path().join("private/executions")).unwrap();
     assert_eq!(
         records[0].outcome.as_ref().unwrap()["ended"],
         "interrupted",
@@ -3237,7 +3237,7 @@ async fn an_outstanding_stop_survives_restart_and_source_deletion_without_resumi
 async fn waiting_turns_and_original_queue_results_survive_restart_without_mat_authorization() {
     let mut h = harness();
     let (id, _) = ready_start(&mut h, "queue-recovery").await;
-    let actor = cameo_pi_core::cutter::Actor {
+    let actor = cutcraft_web_core::cutter::Actor {
         principal: "household".into(),
         user: Some("Tester".into()),
         client: "phone".into(),
@@ -3253,7 +3253,7 @@ async fn waiting_turns_and_original_queue_results_survive_restart_without_mat_au
         .queue("practice", &id, Some(1), actor.clone(), "queue-second")
         .unwrap();
     let second_id = match &second {
-        cameo_pi_core::cutter::Answer::Queued { turn, .. } => turn.clone(),
+        cutcraft_web_core::cutter::Answer::Queued { turn, .. } => turn.clone(),
         _ => panic!(),
     };
     let dir = h._dir;
@@ -3311,7 +3311,7 @@ async fn waiting_turns_and_original_queue_results_survive_restart_without_mat_au
 async fn a_main_start_consumed_before_queue_checkpoint_cannot_return_after_restart() {
     let mut h = harness();
     let (id, mut body) = ready_start(&mut h, "consumed-turn").await;
-    let actor = cameo_pi_core::cutter::Actor {
+    let actor = cutcraft_web_core::cutter::Actor {
         principal: "household".into(),
         user: None,
         client: "phone".into(),
@@ -3326,7 +3326,7 @@ async fn a_main_start_consumed_before_queue_checkpoint_cannot_return_after_resta
         .service
         .queue("practice", &id, Some(1), actor, "next")
         .unwrap();
-    let cameo_pi_core::cutter::Answer::Queued { turn, .. } = current else {
+    let cutcraft_web_core::cutter::Answer::Queued { turn, .. } = current else {
         panic!()
     };
     let view = lock(&h.app.service.cutters[0].shared).view();
@@ -3352,7 +3352,7 @@ async fn a_main_start_consumed_before_queue_checkpoint_cannot_return_after_resta
         }],
     )
     .unwrap();
-    let cameo_pi_core::cutter::Answer::Queued { turn: next, .. } = next else {
+    let cutcraft_web_core::cutter::Answer::Queued { turn: next, .. } = next else {
         panic!()
     };
     assert_eq!(lock(&shared).view().turn.as_ref().unwrap().id, next);
@@ -3377,7 +3377,7 @@ async fn slow_preview_bodies_hold_bounded_slots_without_blocking_stop() {
     let h = harness();
     let mut held = Vec::new();
     for _ in 0..4 {
-        let mut request = get("/api/v1/design/geometry", "cameo-pi.local");
+        let mut request = get("/api/v1/design/geometry", "cutcraft.local");
         request.headers_mut().insert(
             "x-cutcraft-protocol",
             cutcraft_web_protocol::PROTOCOL_VERSION
@@ -3389,7 +3389,7 @@ async fn slow_preview_bodies_hold_bounded_slots_without_blocking_stop() {
         assert_ne!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         held.push(response);
     }
-    let mut request = get("/api/v1/design/geometry", "cameo-pi.local");
+    let mut request = get("/api/v1/design/geometry", "cutcraft.local");
     request.headers_mut().insert(
         "x-cutcraft-protocol",
         cutcraft_web_protocol::PROTOCOL_VERSION
@@ -3414,7 +3414,7 @@ async fn slow_preview_bodies_hold_bounded_slots_without_blocking_stop() {
         StatusCode::CONFLICT
     );
     drop(held);
-    let mut request = get("/api/v1/design/geometry", "cameo-pi.local");
+    let mut request = get("/api/v1/design/geometry", "cutcraft.local");
     request.headers_mut().insert(
         "x-cutcraft-protocol",
         cutcraft_web_protocol::PROTOCOL_VERSION
@@ -3444,7 +3444,7 @@ fn a_start_cancelled_before_release_replays_a_durable_refusal() {
                 service.start(
                     "practice",
                     serde_json::from_value(body).unwrap(),
-                    cameo_pi_core::cutter::Actor {
+                    cutcraft_web_core::cutter::Actor {
                         principal: "household".into(),
                         user: None,
                         client: "test".into(),
@@ -3469,7 +3469,7 @@ fn a_start_cancelled_before_release_replays_a_durable_refusal() {
             starter.join().unwrap().unwrap_err().error,
             "start-cancelled"
         );
-        let actor = cameo_pi_core::cutter::Actor {
+        let actor = cutcraft_web_core::cutter::Actor {
             principal: "household".into(),
             user: None,
             client: "retry".into(),
@@ -3610,7 +3610,7 @@ async fn desktop_saves_unfinished_work_but_refuses_cut_copy() {
             "practice",
             copy_id,
             Some(1),
-            cameo_pi_core::cutter::Actor {
+            cutcraft_web_core::cutter::Actor {
                 principal: "household".into(),
                 user: None,
                 client: "browser".into(),
@@ -3623,7 +3623,7 @@ async fn desktop_saves_unfinished_work_but_refuses_cut_copy() {
             .service
             .cut_preview(
                 "practice",
-                cameo_pi_core::cutter::Kind::Test,
+                cutcraft_web_core::cutter::Kind::Test,
                 crate::people::HOUSEHOLD
             )
             .is_ok()
@@ -3633,7 +3633,7 @@ async fn desktop_saves_unfinished_work_but_refuses_cut_copy() {
             .service
             .cut_preview(
                 "practice",
-                cameo_pi_core::cutter::Kind::Main,
+                cutcraft_web_core::cutter::Kind::Main,
                 crate::people::HOUSEHOLD
             )
             .is_err()
@@ -3670,7 +3670,7 @@ async fn queued_private_cut_preview_remains_owned_by_its_creator() {
         panic!("no owner")
     };
     assert_eq!(
-        cameo_pi_core::worker::lock(&h.app.service.cutter("practice").unwrap().shared)
+        cutcraft_web_core::worker::lock(&h.app.service.cutter("practice").unwrap().shared)
             .view()
             .turn
             .unwrap()
@@ -3740,7 +3740,7 @@ async fn edited_cut_replaces_the_idle_copy_without_losing_test_areas() {
         h.worker.step();
     }
     let view = lock(&h.app.service.cutters[0].shared).view();
-    let cameo_pi_core::mat::Mat::Fresh(generation) = view.mat else {
+    let cutcraft_web_core::mat::Mat::Fresh(generation) = view.mat else {
         panic!("not loaded")
     };
     let (status,answer)=send(&h.app,page("POST","/api/v1/cutters/practice/start",json!({"boot":"t","kind":"test","turn":queued["turn"],"job_id":first["id"],"revision":1,"generation":generation,"action_epoch":view.action_epoch,"key":"first-test"}))).await;
@@ -3750,7 +3750,11 @@ async fn edited_cut_replaces_the_idle_copy_without_losing_test_areas() {
     let active = h
         .app
         .service
-        .cut_preview("practice", cameo_pi_core::cutter::Kind::Main, "household")
+        .cut_preview(
+            "practice",
+            cutcraft_web_core::cutter::Kind::Main,
+            "household",
+        )
         .unwrap();
     assert_eq!(active["kind"], "test");
     assert_eq!(active["execution"], answer["execution"]);
@@ -3852,7 +3856,7 @@ async fn edited_cut_replaces_the_idle_copy_without_losing_test_areas() {
         answer
     );
     let caller = crate::http::Caller {
-        actor: cameo_pi_core::cutter::Actor {
+        actor: cutcraft_web_core::cutter::Actor {
             principal: "household".into(),
             user: None,
             client: "another program".into(),
@@ -3875,7 +3879,11 @@ async fn edited_cut_replaces_the_idle_copy_without_losing_test_areas() {
     let preview = h
         .app
         .service
-        .cut_preview("practice", cameo_pi_core::cutter::Kind::Test, "household")
+        .cut_preview(
+            "practice",
+            cutcraft_web_core::cutter::Kind::Test,
+            "household",
+        )
         .unwrap();
     assert_eq!(preview["material"]["force"], 22);
     let s = now(&h.app, None).await;
@@ -3884,7 +3892,11 @@ async fn edited_cut_replaces_the_idle_copy_without_losing_test_areas() {
     let still_frozen = h
         .app
         .service
-        .cut_preview("practice", cameo_pi_core::cutter::Kind::Test, "household")
+        .cut_preview(
+            "practice",
+            cutcraft_web_core::cutter::Kind::Test,
+            "household",
+        )
         .unwrap();
     assert_eq!(
         still_frozen["sheet"], preview["sheet"],
@@ -3949,7 +3961,11 @@ async fn custom_mat_rulers_reach_both_draft_and_frozen_cut_geometry() {
     let preview = h
         .app
         .service
-        .cut_preview("practice", cameo_pi_core::cutter::Kind::Test, "household")
+        .cut_preview(
+            "practice",
+            cutcraft_web_core::cutter::Kind::Test,
+            "household",
+        )
         .unwrap();
     assert_eq!(preview["geometry"]["mat"], geometry["mat"]);
 }
@@ -3962,8 +3978,8 @@ async fn library_fonts_require_worker_validation_and_download_exact_installed_by
         Request::builder()
             .method("POST")
             .uri("/api/v1/fonts/upload?name=fixture.ttf")
-            .header("host", "cameo-pi.local")
-            .header("origin", "http://cameo-pi.local")
+            .header("host", "cutcraft.local")
+            .header("origin", "http://cutcraft.local")
             .header("cookie", "cpi_csrf=test-token")
             .header("x-csrf-token", TOKEN)
             .body(Body::from(body))
@@ -3980,7 +3996,7 @@ async fn library_fonts_require_worker_validation_and_download_exact_installed_by
         &h.app,
         get(
             &format!("/api/v1/fonts/library-{id}/download"),
-            "cameo-pi.local",
+            "cutcraft.local",
         ),
     )
     .await;
@@ -3999,7 +4015,7 @@ async fn library_fonts_require_worker_validation_and_download_exact_installed_by
     let snapshot = h.app.service.library.snapshot().unwrap();
     let scratch = h.app.service.library.scratch("font-restore-test");
     crate::design::font_api::validate_restored(
-        &snapshot.join(cameo_pi_core::fonts::DIRECTORY),
+        &snapshot.join(cutcraft_web_core::fonts::DIRECTORY),
         &h.app.service.lists,
         &scratch,
     )
@@ -4014,12 +4030,12 @@ async fn library_fonts_require_worker_validation_and_download_exact_installed_by
     assert!(h.app.service.library.fonts().unwrap().fonts.is_empty());
     // A forged archive may have consistent hashes and metadata, but its font program still
     // has to parse in the worker before restore may publish it.
-    let bad_library = cameo_pi_core::library::Library::open(&scratch.join("invalid")).unwrap();
+    let bad_library = cutcraft_web_core::library::Library::open(&scratch.join("invalid")).unwrap();
     bad_library
         .install_font(
             "bad.ttf".into(),
             b"invalid program",
-            vec![cameo_pi_core::fonts::Face {
+            vec![cutcraft_web_core::fonts::Face {
                 family: "Forged".into(),
                 style: "Regular".into(),
                 version: "1".into(),
@@ -4089,7 +4105,7 @@ async fn library_fonts_are_shared_without_admin_rights_but_require_login() {
     assert_eq!(
         send(
             &h.app,
-            with_session(get("/api/v1/users", "cameo-pi.local"), &user)
+            with_session(get("/api/v1/users", "cutcraft.local"), &user)
         )
         .await
         .0,
@@ -4104,11 +4120,11 @@ async fn library_fonts_are_shared_without_admin_rights_but_require_login() {
     };
     assert_eq!(send(&h.app, upload()).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(
-        send(&h.app, get("/api/v1/fonts", "cameo-pi.local")).await.0,
+        send(&h.app, get("/api/v1/fonts", "cutcraft.local")).await.0,
         StatusCode::UNAUTHORIZED
     );
     assert_eq!(
-        send(&h.app, get("/api/v1/fonts/installed", "cameo-pi.local"))
+        send(&h.app, get("/api/v1/fonts/installed", "cutcraft.local"))
             .await
             .0,
         StatusCode::UNAUTHORIZED
@@ -4119,20 +4135,20 @@ async fn library_fonts_are_shared_without_admin_rights_but_require_login() {
     // A different account can read the shared entry and retrieve its exact program.
     let (status, catalog) = send(
         &h.app,
-        with_session(get("/api/v1/fonts", "cameo-pi.local"), &admin),
+        with_session(get("/api/v1/fonts", "cutcraft.local"), &admin),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(catalog["installed"][0]["id"], id);
     let path = format!("/api/v1/fonts/library-{id}/download");
     assert_eq!(
-        send_raw(&h.app, get(&path, "cameo-pi.local"))
+        send_raw(&h.app, get(&path, "cutcraft.local"))
             .await
             .status(),
         StatusCode::UNAUTHORIZED
     );
     assert_eq!(
-        send_raw(&h.app, with_session(get(&path, "cameo-pi.local"), &admin))
+        send_raw(&h.app, with_session(get(&path, "cutcraft.local"), &admin))
             .await
             .status(),
         StatusCode::OK
@@ -4155,7 +4171,7 @@ async fn installed_fonts_stay_listable_and_removable_without_a_working_parser() 
         .install_font(
             "recoverable.ttf".into(),
             include_bytes!("../../../crates/import/tests/fixtures/cutcraft-test-font.ttf"),
-            vec![cameo_pi_core::fonts::Face {
+            vec![cutcraft_web_core::fonts::Face {
                 family: "CutCraft Fixture".into(),
                 style: "Regular".into(),
                 version: "Version 1.0".into(),
@@ -4168,11 +4184,11 @@ async fn installed_fonts_stay_listable_and_removable_without_a_working_parser() 
         h.app.service.people.clone(),
         h.app.service.lists.clone(),
     ));
-    let (status, archive) = send(&h.app, get("/api/v1/fonts/installed", "cameo-pi.local")).await;
+    let (status, archive) = send(&h.app, get("/api/v1/fonts/installed", "cutcraft.local")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(archive["installed"][0]["id"], font.id);
     let caller = crate::http::Caller {
-        actor: cameo_pi_core::cutter::Actor {
+        actor: cutcraft_web_core::cutter::Actor {
             principal: "household".into(),
             user: None,
             client: "font-recovery-test".into(),
@@ -4188,7 +4204,7 @@ async fn installed_fonts_stay_listable_and_removable_without_a_working_parser() 
             .unwrap(),
         archive
     );
-    let (status, catalog) = send(&h.app, get("/api/v1/fonts", "cameo-pi.local")).await;
+    let (status, catalog) = send(&h.app, get("/api/v1/fonts", "cutcraft.local")).await;
     assert_eq!(status, StatusCode::OK);
     assert!(catalog["catalog_error"].is_string());
     assert_eq!(catalog["installed"], archive["installed"]);
@@ -4196,7 +4212,7 @@ async fn installed_fonts_stay_listable_and_removable_without_a_working_parser() 
         &h.app,
         get(
             &format!("/api/v1/fonts/library-{}/download", font.id),
-            "cameo-pi.local",
+            "cutcraft.local",
         ),
     )
     .await;
@@ -4210,6 +4226,6 @@ async fn installed_fonts_stay_listable_and_removable_without_a_working_parser() 
         .0,
         StatusCode::OK
     );
-    let (_, archive) = send(&h.app, get("/api/v1/fonts/installed", "cameo-pi.local")).await;
+    let (_, archive) = send(&h.app, get("/api/v1/fonts/installed", "cutcraft.local")).await;
     assert_eq!(archive["installed"], json!([]));
 }

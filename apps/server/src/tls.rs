@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use cameo_pi_core::journal::write_atomic;
+use cutcraft_web_core::journal::write_atomic;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use sha2::{Digest, Sha256};
 
@@ -18,7 +18,7 @@ pub struct Identity {
 }
 
 impl Identity {
-    /// SHA-256 of the certificate, as `AB:CD:…`: what programs pin and `cameo-pi fingerprint`
+    /// SHA-256 of the certificate, as `AB:CD:…`: what programs pin and `cutcraft-web fingerprint`
     /// prints.
     pub fn fingerprint(&self) -> String {
         Sha256::digest(&self.cert)
@@ -51,7 +51,7 @@ pub fn load_or_create(private: &Path, names: &[String]) -> Result<Identity, Stri
     params.not_before = rcgen::date_time_ymd(year - 1, 1, 1);
     params.not_after = rcgen::date_time_ymd(year + YEARS, 1, 1);
     let mut subject = rcgen::DistinguishedName::new();
-    subject.push(rcgen::DnType::CommonName, "cameo-pi");
+    subject.push(rcgen::DnType::CommonName, "CutCraft-Web");
     params.distinguished_name = subject;
     let key = rcgen::KeyPair::generate().map_err(|e| e.to_string())?;
     let cert = params.self_signed(&key).map_err(|e| e.to_string())?;
@@ -65,7 +65,7 @@ pub fn load_or_create(private: &Path, names: &[String]) -> Result<Identity, Stri
     Ok(identity)
 }
 
-/// Only cameo-pi's own user may read the private key.
+/// Only the server's own user may read the private key.
 fn restrict(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn the_certificate_is_made_once_and_kept_private() {
         let dir = tempfile::tempdir().unwrap();
-        let names = vec!["cameo-pi.local".to_string(), "192.0.2.20".to_string()];
+        let names = vec!["cutcraft.local".to_string(), "192.0.2.20".to_string()];
         let first = load_or_create(dir.path(), &names).unwrap();
         let again = load_or_create(dir.path(), &names).unwrap();
         assert_eq!(first.fingerprint(), again.fingerprint());

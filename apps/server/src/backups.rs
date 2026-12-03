@@ -20,9 +20,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use age::secrecy::{ExposeSecret, SecretString};
-use cameo_pi_core::backup::{self, Entry, Manifest, Marker, Removed, Staged};
-use cameo_pi_core::worker::lock;
 use cutcraft_device::gpgl::CAMEO_1;
+use cutcraft_web_core::backup::{self, Entry, Manifest, Marker, Removed, Staged};
+use cutcraft_web_core::worker::lock;
 use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh_sftp::client::SftpSession;
 use serde::{Deserialize, Serialize};
@@ -675,7 +675,7 @@ impl Service {
         self.write_private(name, &bytes)
     }
 
-    /// Writes a file in the backup folder readable by cameo-pi alone (0600, in a 0700 folder),
+    /// Writes a file in the backup folder readable by CutCraft-Web alone (0600, in a 0700 folder),
     /// whatever the umask.
     fn write_private(&self, name: &str, bytes: &[u8]) -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
@@ -683,7 +683,7 @@ impl Service {
         std::fs::create_dir_all(&dir).map_err(storage)?;
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).map_err(storage)?;
         let path = dir.join(name);
-        cameo_pi_core::journal::write_atomic(&path, bytes).map_err(storage)?;
+        cutcraft_web_core::journal::write_atomic(&path, bytes).map_err(storage)?;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).map_err(storage)
     }
 
@@ -723,7 +723,7 @@ impl Service {
         self.write_json("settings.json", settings)
     }
 
-    /// Makes sure the backup folder's files are cameo-pi's alone (files from before 0.20 relied
+    /// Makes sure the backup folder's files are CutCraft-Web's alone (files from before 0.20 relied
     /// on the service's umask). Called once at start.
     pub fn backup_tighten(&self) {
         use std::os::unix::fs::PermissionsExt;
@@ -799,7 +799,7 @@ impl Service {
             .map(|h| h.trim().to_owned())
             .ok()
             .filter(|h| !h.is_empty())
-            .unwrap_or_else(|| "cameo-pi".into())
+            .unwrap_or_else(|| "CutCraft-Web".into())
     }
 
     /// How the backup stands, for the card, the banner and MCP. No password is ever shown.
@@ -927,7 +927,7 @@ impl Service {
         let private = key.to_openssh(LineEnding::LF).map_err(storage)?;
         self.write_private("key", private.as_bytes())?;
         let mut public = key.public_key().clone();
-        public.set_comment(format!("cameo-pi backup ({})", Self::pi_name()));
+        public.set_comment(format!("CutCraft-Web backup ({})", Self::pi_name()));
         let line = public.to_openssh().map_err(storage)?;
         self.write_private("key.pub", format!("{line}\n").as_bytes())?;
         let mut settings = self.settings_locked();
@@ -1016,7 +1016,7 @@ impl Service {
             if created {
                 remote.make_dirs(None).await?;
             }
-            let probe = format!(".cameo-pi-test-{}", crate::keys::random_hex(4));
+            let probe = format!(".cutcraft-web-test-{}", crate::keys::random_hex(4));
             remote
                 .put(&probe, b"test")
                 .await?;
@@ -1463,32 +1463,17 @@ impl Service {
             if old_marker.encrypted && settings.encryption.is_none() {
                 continue;
             }
-            let (stored, key) = match &old.object {
-                Some(object) => (
-                    object.clone(),
-                    if old_marker.encrypted {
-                        Some(key_path(old_marker)?.to_owned())
-                    } else {
-                        None
-                    },
-                ),
-                None => {
-                    let bytes = remote.get(&format!("library/{path}")).await?;
-                    (
-                        store_file(
-                            remote,
-                            settings,
-                            generation,
-                            &format!("retained/{}/{path}", crate::keys::random_hex(8)),
-                            &bytes,
-                        )
-                        .await?,
-                        settings
-                            .encryption
-                            .as_ref()
-                            .map(|_| format!("generations/{generation}/key.age")),
-                    )
-                }
+            let Some(object) = &old.object else {
+                return Err(refused(
+                    "invalid-backup",
+                    "A backup file has no stored copy.",
+                ));
+            };
+            let stored = object.clone();
+            let key = if old_marker.encrypted {
+                Some(key_path(old_marker)?.to_owned())
+            } else {
+                None
             };
             manifest.removed.push(Removed {
                 path: path.clone(),
@@ -1553,7 +1538,8 @@ impl Service {
             )
             .map_err(|why| ApiError::new(422, "invalid-backup", why))?;
             self.block_on(crate::design::font_api::validate_restored(
-                &dir.join("library").join(cameo_pi_core::fonts::DIRECTORY),
+                &dir.join("library")
+                    .join(cutcraft_web_core::fonts::DIRECTORY),
                 &self.lists,
                 &dir.join("scratch"),
             ))
@@ -1661,7 +1647,7 @@ impl Service {
             let stored = entry
                 .object
                 .clone()
-                .unwrap_or_else(|| format!("library/{path}"));
+                .ok_or_else(|| refused("invalid-backup", "A backup file has no stored copy."))?;
             let raw = remote.get(&stored).await?;
             let bytes = match &identity {
                 Some(id) => decrypt(id, &raw).map_err(|e| refused("invalid-backup", e))?,
@@ -1795,7 +1781,7 @@ fn destination(settings: &Settings) -> String {
 }
 
 fn validate_marker(marker: &Marker) -> Result<()> {
-    if marker.format != backup::FORMAT || !(1..=backup::SCHEMA).contains(&marker.schema_version) {
+    if marker.format != backup::FORMAT || marker.schema_version != backup::SCHEMA {
         return Err(refused(
             "invalid-backup",
             "This backup format isn't supported.",
@@ -1821,7 +1807,7 @@ fn validate_marker(marker: &Marker) -> Result<()> {
                 "The generation's manifest or key path is invalid.",
             ));
         }
-    } else if marker.schema_version > 1 && marker.updated != 0 {
+    } else if marker.updated != 0 {
         return Err(refused(
             "invalid-backup",
             "The backup has no committed generation.",
@@ -1831,17 +1817,13 @@ fn validate_marker(marker: &Marker) -> Result<()> {
 }
 fn manifest_path(marker: &Marker) -> Result<&str> {
     validate_marker(marker)?;
-    if marker.schema_version > 1 && marker.generation.is_none() {
-        return Err(refused(
+    match (&marker.generation, marker.manifest.as_deref()) {
+        (Some(_), Some(manifest)) => Ok(manifest),
+        _ => Err(refused(
             "no-backup",
             "No backup has finished in this folder yet.",
-        ));
+        )),
     }
-    Ok(marker.manifest.as_deref().unwrap_or(if marker.encrypted {
-        "manifest.age"
-    } else {
-        "manifest.json"
-    }))
 }
 fn key_path(marker: &Marker) -> Result<&str> {
     validate_marker(marker)?;
@@ -1864,14 +1846,18 @@ fn validate_manifest(manifest: &Manifest) -> Result<()> {
                 "A backup file has invalid size or hash metadata.",
             ));
         }
-        if let Some(object) = &e.object {
-            checked_path(object)?;
-            if !object.starts_with("objects/") && !object.starts_with("generations/") {
-                return Err(refused(
-                    "invalid-backup",
-                    "An immutable backup file is outside its storage area.",
-                ));
-            }
+        let Some(object) = &e.object else {
+            return Err(refused(
+                "invalid-backup",
+                "A backup file has no stored copy.",
+            ));
+        };
+        checked_path(object)?;
+        if !object.starts_with("objects/") && !object.starts_with("generations/") {
+            return Err(refused(
+                "invalid-backup",
+                "An immutable backup file is outside its storage area.",
+            ));
         }
     }
     for r in &manifest.removed {
@@ -1949,16 +1935,14 @@ impl Remote {
 
     async fn check_folder(&self, settings: &Settings) -> Result<Option<Marker>> {
         if self.exists(backup::MARKER).await? {
-            let owner: Marker =
-                serde_json::from_slice(&self.get(backup::MARKER).await?).map_err(|_| {
-                    refused("not-a-backup", "The folder has a damaged cameo-pi marker.")
-                })?;
+            let owner: Marker = serde_json::from_slice(&self.get(backup::MARKER).await?)
+                .map_err(|_| refused("not-a-backup", "The folder has a damaged backup marker."))?;
             validate_marker(&owner)?;
             if owner.pi_id != settings.pi_id {
                 return Err(refused(
                     "other-pi",
                     format!(
-                        "That folder holds the backup of another cameo-pi ({}). Choose another folder, or Restore from it.",
+                        "That folder holds the backup of another CutCraft-Web ({}). Choose another folder, or Restore from it.",
                         owner.pi_name
                     ),
                 ));
@@ -1977,7 +1961,7 @@ impl Remote {
                     .await?
                     .into_iter()
                     .filter(|(n, dir)| {
-                        *dir || (!n.starts_with(".cameo-pi-test-") && !ownership_part(n))
+                        *dir || (!n.starts_with(".cutcraft-web-test-") && !ownership_part(n))
                     })
                     .count();
                 if others == 0 {
@@ -2272,7 +2256,7 @@ mod tests {
             .backup_configure(json!({"host":"new-host"}))
             .unwrap();
         let marker: Marker = serde_json::from_value(json!({
-            "format":backup::FORMAT, "schema_version":1, "pi_id":"old", "pi_name":"Old Pi",
+            "format":backup::FORMAT, "schema_version":backup::SCHEMA, "pi_id":"old", "pi_name":"Old Pi",
             "encrypted":false, "updated":42, "made_by":"test"
         }))
         .unwrap();
@@ -2291,7 +2275,7 @@ mod tests {
         let restore = service.library.scratch("restore-test");
         std::fs::create_dir_all(restore.join("library")).unwrap();
         let marker: Marker = serde_json::from_value(json!({
-            "format":backup::FORMAT, "schema_version":1, "pi_id":"old", "pi_name":"Old Pi",
+            "format":backup::FORMAT, "schema_version":backup::SCHEMA, "pi_id":"old", "pi_name":"Old Pi",
             "encrypted":false, "updated":42, "made_by":"test"
         }))
         .unwrap();

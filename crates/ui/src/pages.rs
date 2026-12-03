@@ -1,7 +1,7 @@
-//! The household screens: Library, Cutters and Settings (developer decision #216). They replace
-//! cameo-pi's HTML pages and are the same in both arrangements: on a computer they fill the area
-//! under the menus and toolbar, on a phone the screen under its top bar. Cutting itself stays on
-//! the Cut and Test Cut screens; these screens only show the cutters and manage their queues.
+//! The household screens: Library, Cutters and Settings (developer decision #216). They are the
+//! same in both arrangements: on a computer they fill the area under the menus and toolbar, on a
+//! phone the screen under its top bar. Cutting itself stays on the Cut and Test Cut screens;
+//! these screens only show the cutters and manage their queues.
 use crate::{Desktop, list, number, text};
 use egui::{Color32, RichText, Ui, vec2};
 use serde_json::{Value, json};

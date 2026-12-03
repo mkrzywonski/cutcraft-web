@@ -1,5 +1,5 @@
 [package]
-name = "cameo-pi"
+name = "cutcraft-web"
 description = "The CutCraft-Web server: cutters, design sessions, the library and the protocol"
 version.workspace = true
 edition.workspace = true
@@ -19,7 +19,7 @@ tokio-rustls.workspace = true
 rcgen.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
-cameo-pi-core.workspace = true
+cutcraft-web-core.workspace = true
 cutcraft-device.workspace = true
 cutcraft-job.workspace = true
 cutcraft-path.workspace = true
@@ -47,7 +47,7 @@ rlimit.workspace = true
 vectorcraft-text.workspace = true
 
 [dev-dependencies]
-cameo-pi-core = { workspace = true, features = ["fixtures"] }
+cutcraft-web-core = { workspace = true, features = ["fixtures"] }
 tempfile.workspace = true
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"

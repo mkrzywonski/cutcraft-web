@@ -1,4 +1,4 @@
-//! `cameo-pi`: the network cut server (spec §5).
+//! `cutcraft-web`: the CutCraft-Web server (spec §5).
 //!
 //! It owns the cutters, the job library, the protocol and (later) the web interface and MCP.
 //! Until HTTPS and users arrive (spec §14), run it only on a trusted network.
@@ -22,11 +22,11 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, mpsc};
 
-use cameo_pi_core::cutter::{Cutter, Finished};
-use cameo_pi_core::journal::Journal;
-use cameo_pi_core::worker::{Link, Shared, SimLink, UsbLink, WallClock, Worker, lock};
 use cutcraft_device::gpgl::CAMEO_1;
 use cutcraft_sim::{Clock as SimClock, Profile, Scenario, Simulator};
+use cutcraft_web_core::cutter::{Cutter, Finished};
+use cutcraft_web_core::journal::Journal;
+use cutcraft_web_core::worker::{Link, Shared, SimLink, UsbLink, WallClock, Worker, lock};
 
 use crate::http::{App, Names};
 use crate::service::{CutterEntry, Service};
@@ -39,20 +39,20 @@ Usage: cutcraft-web [--data DIR] [--listen ADDR] [--redirect ADDR] [--practice] 
        cutcraft-web fingerprint [--data DIR]
        cutcraft-web certificate [--data DIR]
 
-  --data DIR      Where the library and cameo-pi's own state live (default /var/lib/cameo-pi
-                  where the service is installed, otherwise ./cameo-pi-data).
+  --data DIR      Where the library and the server's own state live (default /var/lib/cutcraft-web
+                  where the service is installed, otherwise ./cutcraft-web-data).
   --listen ADDR   Address and port to serve HTTPS on (default 127.0.0.1:8443).
   --redirect ADDR Also listen on ADDR (usually port 80) with plain HTTP that only redirects to
                   HTTPS.
   --insecure-http Serve plain HTTP instead of HTTPS (development only).
   --practice      Add the practice cutter (a Simulated Cameo with a virtual mat).
   --usb           Add the Cameo plugged in over USB.
-  --name HOST     Another name the server answers to (cameo-pi.local, this machine's
+  --name HOST     Another name the server answers to (cutcraft.local, this machine's
                   <hostname>.local and localhost always do).
   --version
 
-fingerprint prints the HTTPS certificate's SHA-256 fingerprint, to compare with what a browser or
-CutCraft shows (spec §14.4).
+fingerprint prints the HTTPS certificate's SHA-256 fingerprint, to compare with what a browser
+shows (spec §14.4).
 
 certificate prints the HTTPS certificate as PEM, for a program that must be told to trust it (an
 AI tool connecting to /mcp, for example with NODE_EXTRA_CA_CERTS).
@@ -63,14 +63,14 @@ account files. It's the only way to recover a forgotten admin password (spec §1
 writes keep the data folder's owner, so the service can still read them.";
 
 /// The service's data folder (ops/cutcraft-web.service).
-const SERVICE_DATA: &str = "/var/lib/cameo-pi";
+const SERVICE_DATA: &str = "/var/lib/cutcraft-web";
 
 /// `--data`'s default: the service's folder where it's installed, else one in the current folder.
 fn default_data() -> PathBuf {
     if std::path::Path::new(SERVICE_DATA).is_dir() {
         PathBuf::from(SERVICE_DATA)
     } else {
-        PathBuf::from("cameo-pi-data")
+        PathBuf::from("cutcraft-web-data")
     }
 }
 
@@ -94,7 +94,7 @@ fn keep_owner(data: &std::path::Path, private: &std::path::Path) -> std::io::Res
     Ok(())
 }
 
-/// `cameo-pi reset-admin`.
+/// `cutcraft-web reset-admin`.
 fn reset_admin(args: &[String]) -> Result<(), String> {
     let mut data = default_data();
     let mut user = None;
@@ -136,7 +136,7 @@ fn options(args: &[String]) -> Result<Option<Options>, String> {
         insecure_http: false,
         practice: false,
         usb: false,
-        names: vec!["cameo-pi.local".into(), "localhost".into()],
+        names: vec!["cutcraft.local".into(), "localhost".into()],
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -293,7 +293,7 @@ async fn server_main(args: Vec<String>) -> ExitCode {
             }
             Err(_) => {
                 eprintln!(
-                    "cameo-pi fingerprint: no certificate yet; start cutcraft-web once first"
+                    "cutcraft-web fingerprint: no certificate yet; start cutcraft-web once first"
                 );
                 ExitCode::FAILURE
             }
@@ -303,7 +303,7 @@ async fn server_main(args: Vec<String>) -> ExitCode {
         return match reset_admin(&args[1..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(message) => {
-                eprintln!("cameo-pi reset-admin: {message}");
+                eprintln!("cutcraft-web reset-admin: {message}");
                 ExitCode::FAILURE
             }
         };

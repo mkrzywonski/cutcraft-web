@@ -102,7 +102,7 @@ fn now_s() -> u64 {
 /// How workers run.
 #[derive(Clone)]
 pub enum Mode {
-    /// A child process of this program (`cameo-pi worker`), memory capped: the product.
+    /// A child process of this program (`cutcraft-web worker`), memory capped: the product.
     Process(PathBuf),
     /// A thread in this process: the server's own tests.
     #[cfg_attr(not(test), allow(dead_code))]
@@ -1562,7 +1562,8 @@ pub async fn upload(
             ext,
         });
         let bytes = serde_json::to_vec_pretty(&index).map_err(storage)?;
-        cameo_pi_core::journal::write_atomic(&session.area.join(INDEX), &bytes).map_err(storage)?;
+        cutcraft_web_core::journal::write_atomic(&session.area.join(INDEX), &bytes)
+            .map_err(storage)?;
     }
     let upload = Upload {
         id: file.split('.').next().unwrap_or_default().to_owned(),
@@ -1876,7 +1877,7 @@ async fn save_inner(app: App, p: Principal, body: SaveBody) -> Result<Response, 
                     folder,
                     name,
                     job_id,
-                    planner: cameo_pi_core::validate::PLANNER.into(),
+                    planner: cutcraft_web_core::validate::PLANNER.into(),
                     project: project.into_bytes(),
                     plan: plan.into_bytes(),
                     key,

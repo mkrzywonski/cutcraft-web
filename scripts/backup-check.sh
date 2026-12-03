@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Backs up a scratch cameo-pi (practice cutter only) to a scratch OpenSSH server on 127.0.0.1:2222,
+# Backs up a scratch CutCraft-Web server (practice cutter only) to a scratch OpenSSH server on 127.0.0.1:2222,
 # run as you with its own host key, and checks the whole cycle: key, identity, Test connection,
 # incremental backups, a removed job, restore, encryption, another Pi's folder and a changed
 # identity (spec §15). Nothing is installed; your own SSH setup isn't touched.
@@ -17,8 +17,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-cargo build --locked -q -p cameo-pi
-planner=$(cargo run --locked -q -p cameo-pi-core --features fixtures --example write_fixture -- "$work")
+cargo build --locked -q -p cutcraft-web
+planner=$(cargo run --locked -q -p cutcraft-web-core --features fixtures --example write_fixture -- "$work")
 
 start_sshd() {
   cat >"$work/sshd_config" <<CONF
@@ -101,7 +101,7 @@ assert call("GET", "/api/v1/backup")["has_password"]
 call("PATCH", "/api/v1/backup", {"sign_in": "key"})
 modes = {n: oct(os.stat(f"{private}/{n}").st_mode & 0o777) for n in os.listdir(private)}
 assert all(m == "0o600" for m in modes.values()) and oct(os.stat(private).st_mode & 0o777) == "0o700", modes
-ok("the key, settings and password are cameo-pi's alone, the password apart from the settings")
+ok("the key, settings and password are the server's alone, the password apart from the settings")
 t = call("POST", "/api/v1/backup/test")
 assert not t["ok"] and t["identity_unknown"]["fingerprint"].startswith("SHA256:"), t
 ok("a first connection asks to accept the computer's identity")
@@ -221,33 +221,20 @@ call("DELETE", "/api/v1/backup/restore")
 call("PATCH", "/api/v1/backup", {"folder":folder})
 ok("a failed first publication can resume from its ownership marker")
 
-# Version-one plaintext remains readable and migrates without replacing local work.
+# A version-one folder (cameo-pi's, never released) is refused, and nothing in it is touched.
 legacy = work + "/legacy-plain"
 os.mkdir(legacy)
-shutil.copytree(folder + "/library", legacy + "/library")
-old = json.load(open(folder + "/manifest.json"))
-for entry in old["files"].values(): entry.pop("object", None)
-old["removed"] = []
-for index in range(2):
-    stored = f"removed/day{index}/library/Old/job.json"
-    os.makedirs(os.path.dirname(legacy + "/" + stored))
-    shutil.copyfile(legacy + "/library/Square/job.json", legacy + "/" + stored)
-    old["removed"].append({"path":"Old/job.json", "stored":stored, "at":int(time.time()) - index})
-json.dump(old, open(legacy + "/manifest.json", "w"))
 m = json.load(open(folder + "/commits/" + checkpoint()))
 m.update(schema_version=1)
 for field in ["generation", "manifest", "key"]: m.pop(field, None)
 json.dump(m, open(legacy + "/cameo-pi-backup.json", "w"))
 call("PATCH", "/api/v1/backup", {"folder":legacy})
-assert call("POST", "/api/v1/backup/restore", {})["jobs"] == 1
-call("DELETE", "/api/v1/backup/restore")
-assert run()["last_attempt"]["ok"]
-assert os.listdir(legacy + "/commits")
-converted = json.load(open(legacy + "/manifest.json"))
-assert len(converted["removed"]) == 2
-assert len({r["stored"] for r in converted["removed"]}) == 2
+e = call("POST", "/api/v1/backup/restore", {}, expect=409)
+assert e["error"] == "invalid-backup", e
+assert not run()["last_attempt"]["ok"]
+assert sorted(os.listdir(legacy)) == ["cameo-pi-backup.json"]
 call("PATCH", "/api/v1/backup", {"folder":folder})
-ok("a version-one plaintext backup restores and migrates to immutable generations")
+ok("a version-one backup folder is refused")
 
 # Another Pi's folder is refused.
 marker = json.load(open(f"{folder}/cameo-pi-backup.json"))
@@ -295,29 +282,6 @@ ok("an encrypted backup restores only with its password")
 v = run()
 assert "nothing had changed" in v["last_attempt"]["message"], v["last_attempt"]
 ok("the next encrypted backup sends nothing when nothing changed")
-
-# An existing encrypted v1 backup can be checked with its password and continued,
-# without using Replace (which could overwrite newer local designs).
-legacy = work + "/legacy-encrypted"
-os.mkdir(legacy)
-latest = json.load(open(folder + "/commits/" + checkpoint()))
-shutil.copyfile(folder + "/" + latest["manifest"], legacy + "/manifest.age")
-shutil.copyfile(folder + "/" + latest["key"], legacy + "/key.age")
-shutil.copytree(folder + "/objects", legacy + "/objects")
-# Keep generation keys referenced by removed files too.
-shutil.copytree(folder + "/generations", legacy + "/generations")
-m = dict(latest, schema_version=1)
-for field in ["generation", "manifest", "key"]: m.pop(field, None)
-json.dump(m, open(legacy + "/cameo-pi-backup.json", "w"))
-call("PATCH", "/api/v1/backup", {"folder":legacy})
-assert not run()["last_attempt"]["ok"]
-assert call("POST", "/api/v1/backup/restore", {"password":"correct horse battery"})["jobs"] == 1
-call("DELETE", "/api/v1/backup/restore")
-assert run()["last_attempt"]["ok"]
-call("PATCH", "/api/v1/backup", {"folder":folder})
-call("POST", "/api/v1/backup/restore", {"password":"correct horse battery"})
-call("DELETE", "/api/v1/backup/restore")
-ok("an encrypted legacy backup migrates after password checking, without replacing the library")
 
 # A replacement Pi discovers encryption from the backup, preserves its key on Replace,
 # and continues encrypted scheduled/manual backups without silently switching to plaintext.

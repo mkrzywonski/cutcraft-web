@@ -218,7 +218,7 @@ impl Control {
     }
 }
 
-/// The worker as a child process (`cameo-pi worker --area DIR`): its memory capped, one JSON
+/// The worker as a child process (`cutcraft-web worker --area DIR`): its memory capped, one JSON
 /// request per line in, one answer per line out.
 pub fn run_process(area: &Path, lists: &Path) -> Result<(), String> {
     let limit = std::env::var("CUTCRAFT_WEB_WORKER_MB")
@@ -238,7 +238,7 @@ pub fn run_process(area: &Path, lists: &Path) -> Result<(), String> {
             .parent()
             .ok_or("Missing catalog parent")?
             .join("library")
-            .join(cameo_pi_core::fonts::DIRECTORY),
+            .join(cutcraft_web_core::fonts::DIRECTORY),
     );
     let mut worker = Worker::new(area, lists)?;
     let control = worker.control();
@@ -358,7 +358,7 @@ impl Worker {
                 .parent()
                 .ok_or("Missing catalog parent")?
                 .join("library")
-                .join(cameo_pi_core::fonts::DIRECTORY),
+                .join(cutcraft_web_core::fonts::DIRECTORY),
             reads,
             authority,
             controller,
@@ -437,7 +437,7 @@ impl Worker {
                 }
             }
             Err(e) => {
-                eprintln!("cameo-pi worker: the draft couldn't be restored ({e}); kept aside");
+                eprintln!("cutcraft-web worker: the draft couldn't be restored ({e}); kept aside");
                 let _ = std::fs::rename(
                     &path,
                     path.with_extension(format!("damaged-{}", crate::keys::random_hex(4))),
@@ -453,7 +453,7 @@ impl Worker {
             && (now.duration_since(latest) >= QUIET || now.duration_since(first) >= AT_MOST)
             && let Err(e) = self.checkpoint()
         {
-            eprintln!("cameo-pi worker: the draft couldn't be written: {e}");
+            eprintln!("cutcraft-web worker: the draft couldn't be written: {e}");
         }
     }
 
@@ -498,7 +498,7 @@ impl Worker {
                 .collect(),
         };
         let bytes = serde_json::to_vec(&draft).map_err(|e| e.to_string())?;
-        cameo_pi_core::journal::write_atomic(&path, &bytes).map_err(|e| e.to_string())?;
+        cutcraft_web_core::journal::write_atomic(&path, &bytes).map_err(|e| e.to_string())?;
         self.dirty = None;
         Ok(())
     }
@@ -558,7 +558,7 @@ impl Worker {
                 self.record(request, &answer);
                 self.changed();
                 if let Err(e) = self.checkpoint() {
-                    eprintln!("cameo-pi worker: the action's draft couldn't be written: {e}");
+                    eprintln!("cutcraft-web worker: the action's draft couldn't be written: {e}");
                 }
                 WorkerReply::Command(answer)
             }
@@ -766,7 +766,7 @@ impl Worker {
             // A newly opened project is written at once.
             self.changed();
             if let Err(e) = self.checkpoint() {
-                eprintln!("cameo-pi worker: the draft couldn't be written: {e}");
+                eprintln!("cutcraft-web worker: the draft couldn't be written: {e}");
             }
         }
         reply
@@ -836,7 +836,7 @@ impl Worker {
             .area
             .join("drafts")
             .join(format!("source-{}.{}", project.source.sha256, ext));
-        cameo_pi_core::journal::write_atomic(&source, &bytes).map_err(|e| e.to_string())?;
+        cutcraft_web_core::journal::write_atomic(&source, &bytes).map_err(|e| e.to_string())?;
         project.source.original_path = source.to_string_lossy().into_owned();
         Ok(project)
     }
@@ -857,7 +857,7 @@ impl Worker {
             crate::keys::random_hex(4)
         ));
         let bytes = std::fs::read(self.area.join(DRAFT)).map_err(|e| e.to_string())?;
-        cameo_pi_core::journal::write_atomic(&kept, &bytes).map_err(|e| e.to_string())?;
+        cutcraft_web_core::journal::write_atomic(&kept, &bytes).map_err(|e| e.to_string())?;
         let mut previous: Vec<_> = std::fs::read_dir(&drafts)
             .map_err(|e| e.to_string())?
             .filter_map(|e| e.ok())

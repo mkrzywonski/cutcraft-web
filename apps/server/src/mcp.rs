@@ -10,8 +10,8 @@
 use std::sync::Arc;
 
 use base64::Engine;
-use cameo_pi_core::cutter::Kind;
-use cameo_pi_core::worker::lock;
+use cutcraft_web_core::cutter::Kind;
+use cutcraft_web_core::worker::lock;
 use rmcp::model::*;
 use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
@@ -435,7 +435,7 @@ const TOOLS: &[ToolSpec] = &[
     ToolSpec {
         name: "mat_confirm_fresh",
         title: "Confirm the mat is fresh",
-        description: "The cutter has a mat loaded that cameo-pi didn't see going in (after a restart or reconnect): confirm it has fresh material, so it can be cut on. Only when the person says so; never for a mat that was cut on.",
+        description: "The cutter has a mat loaded that CutCraft-Web didn't see going in (after a restart or reconnect): confirm it has fresh material, so it can be cut on. Only when the person says so; never for a mat that was cut on.",
         read_only: false,
         destructive: false,
         properties: || json!({"cutter": s("The cutter's id.")}),
@@ -581,7 +581,7 @@ impl Tools {
                 "fonts_list" => crate::design::font_api::list(&self.app, &p).await,
                 "font_install" => {
                     let data = text(&args, "data_base64")?;
-                    if data.len() > cameo_pi_core::fonts::MAX_FONT_BYTES.div_ceil(3) * 4 {
+                    if data.len() > cutcraft_web_core::fonts::MAX_FONT_BYTES.div_ceil(3) * 4 {
                         return Err(ApiError::bad_request("The font exceeds 16 MiB."));
                     }
                     let bytes = base64::engine::general_purpose::STANDARD
@@ -817,9 +817,9 @@ impl ServerHandler for Tools {
     fn get_info(&self) -> ServerConfig {
         let capabilities = ServerCapabilities::builder().enable_tools().build();
         ServerConfig::new(capabilities)
-            .with_server_info(Implementation::new("cameo-pi", env!("CARGO_PKG_VERSION")))
+            .with_server_info(Implementation::new("cutcraft-web", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "cameo-pi, a network cut server for Silhouette Cameo cutters. Use design_status and design_cut_copy to prepare an immutable copy of the current sheet without motion, then cut_queue its copy.id at revision 1. Or start with cutters and library_list. To cut: job_send a prepared sheet (or pick a library job), cut_queue it, and when it's the cutter's current turn and its mat is fresh, cut_start with the values cutters shows. Cutting moves the machine: tell the person what you're about to cut, and let them load the material. cut_stop stops at once.",
+                "CutCraft-Web, which prepares designs and cuts them on Silhouette Cameo cutters. Use design_status and design_cut_copy to prepare an immutable copy of the current sheet without motion, then cut_queue its copy.id at revision 1. Or start with cutters and library_list. To cut: job_send a prepared sheet (or pick a library job), cut_queue it, and when it's the cutter's current turn and its mat is fresh, cut_start with the values cutters shows. Cutting moves the machine: tell the person what you're about to cut, and let them load the material. cut_stop stops at once.",
             )
     }
 
