@@ -4,6 +4,11 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.30.1 — 2026-12-06
+
+- Print and cut unticks Mirrored when it is turned on (including when a design with marks is opened) and when a material is picked while it is on. A printed sheet is always cut face up.
+- Print and cut's issues now name exactly what to change: the size, the rotation or Mirrored, each on its own.
+
 ## 0.30.0 — 2026-12-06
 
 - Print and cut: cut out a printed sheet using its registration marks. **Print and cut** under Cutting aids turns on by itself when the opened design has the template's marks. With it on, the cutter finds the marks first ("Finding the registration marks…") and cuts where the cut lines are on the page. The marks themselves are never cut, and no weeding box, weed lines or layering marks are added. If the cutter can't find the marks, nothing is cut and the message says what to check.

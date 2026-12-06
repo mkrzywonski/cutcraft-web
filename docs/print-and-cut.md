@@ -192,8 +192,10 @@ where the top-left mark is**. CutCraft can get these from the design file itself
   setting, `sheet.set {print_and_cut}`, in Cutting aids).
 - **Plan:** the mark shapes are never cut; the cut stays at its page position (the page's
   top-left at the start corner); no weeding box, weed lines or layering marks. Blocking issues:
-  `registration.not_found` (on, but no marks), `registration.changed_size` (resized, rotated or
-  mirrored) and `registration.outside_marks` (cut lines outside the marks). The plan carries the
+  `registration.not_found` (on, but no marks), `registration.resized`, `registration.rotated`,
+  `registration.mirrored` (each named on its own) and `registration.outside_marks` (cut lines
+  outside the marks). Turning print and cut on, or picking a material while it is on, unticks
+  Mirrored (0.30.1: the household vinyl preset mirrors and blocked the first real cut). The plan carries the
   marks as `registration`.
 - **Cutter:** the encoder makes the stream relative to the top-left mark. Before the stream, the
   driver sends `TB99`, `TB52,2`, `TB51,400`, `TB53,10`, `TB55,1` and

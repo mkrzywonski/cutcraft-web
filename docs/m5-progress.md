@@ -18,6 +18,7 @@ Claude builds M5 on `claude/m5` (developer, 2026-12-01). It starts from the fina
 - **0.26.1:** the window-size rule (#215). `/` always opens the workspace.
 - **0.27.1:** a sideways phone's Cut Preview gets about twice the height; the 360 px top bar fits; the Preview key is drawn.
 - **0.30.0:** print and cut: Print and cut setting (on when marks are found), issues, mark search before the cut, Practice Cameo simulation (developer, 2026-12-06). Untested on the real Cameo.
+- **0.30.1:** print and cut unticks Mirrored (the household vinyl preset mirrors, which blocked the first real cut); separate resized/rotated/mirrored issues.
 - **0.29.2:** Info is filtered the same way (developer, 2026-12-06).
 - **0.29.1:** questions and problems about unticked rows are set aside; the template no longer asks for a style review (developer, 2026-12-06).
 - **0.29.0:** print-and-cut template download (File menu and MCP `registration_template`) (developer, 2026-12-06).

@@ -236,13 +236,25 @@ pub fn plan_sheet(project: &Project, sheet_id: &str) -> Result<CutPlan, String> 
                 items.retain(|i| i.id.as_ref().is_none_or(|id| !found.pieces.contains(id)));
             }
         }
-        if (project.scale - 1.0).abs() > 1e-9
-            || sheet.placement.rotation_deg.rem_euclid(360.0) > 1e-9
-            || sheet.mirror
-        {
+        // Name exactly what changed, so the fix is one setting away.
+        if (project.scale - 1.0).abs() > 1e-9 {
             diagnostics.push(Diagnostic::blocking(
-                "registration.changed_size",
-                "Print and cut cuts the design at its printed size and position. Set the size back to Original size, the rotation to 0° and turn Mirror off.",
+                "registration.resized",
+                "Print and cut cuts the design at its printed size, but it has been resized. Set the size back to Original size.",
+                vec![],
+            ));
+        }
+        if sheet.placement.rotation_deg.rem_euclid(360.0) > 1e-9 {
+            diagnostics.push(Diagnostic::blocking(
+                "registration.rotated",
+                "Print and cut cuts the design the way it is printed, but it has been rotated. Set the rotation back to 0°.",
+                vec![],
+            ));
+        }
+        if sheet.mirror {
+            diagnostics.push(Diagnostic::blocking(
+                "registration.mirrored",
+                "Print and cut cuts the printed sheet face up, but Mirrored is on. Untick Mirrored.",
                 vec![],
             ));
         }

@@ -91,8 +91,8 @@ marks printed on the sheet.
    marks printed dark and whole, and that no bright light shines on the sheet.
 
 With Print and cut on, the cut stays where it is on the page: it can't be moved, resized,
-rotated or mirrored, and no weeding box, weed lines or layering marks are cut. If you turn Print
-and cut on for a design without registration marks, Issues says so.
+rotated or mirrored (turning Print and cut on unticks Mirrored), and no weeding box, weed lines
+or layering marks are cut. If you turn Print and cut on for a design without registration marks, Issues says so.
 
 ## Save and recover work
 

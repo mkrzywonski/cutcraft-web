@@ -1874,6 +1874,10 @@ impl Controller {
                     let id = sheet_id(project, 1)?;
                     if let Some(name) = &p.material {
                         project.set_material(&id, material_named(name, &library)?)?;
+                        // A printed sheet is cut face up, whatever the material says.
+                        if sheet(project, 1)?.print_and_cut {
+                            project.set_mirror(&id, false)?;
+                        }
                     }
                     if let Some(mirror) = p.mirror {
                         project.set_mirror(&id, mirror)?;
@@ -4280,6 +4284,32 @@ mod tests {
             "{:?}",
             plan.bounds_mm
         );
+
+        // A printed sheet is cut face up. Mirrored ticked by hand is named as the one thing to
+        // change, and turning print and cut on again unticks it.
+        run(&controller, "sheet.adjust", json!({"mirror": true})).unwrap();
+        let design = controller.snapshot().unwrap().design.unwrap();
+        let mirrored =
+            cutcraft_path::plan_sheet(&design.project, &design.project.sheets[0].id).unwrap();
+        let codes: Vec<_> = mirrored
+            .diagnostics
+            .iter()
+            .map(|d| d.code.as_str())
+            .collect();
+        assert_eq!(codes, ["registration.mirrored"]);
+        run(&controller, "sheet.set", json!({"print_and_cut": false})).unwrap();
+        run(&controller, "sheet.set", json!({"print_and_cut": true})).unwrap();
+        let design = controller.snapshot().unwrap().design.unwrap();
+        assert!(!design.project.sheets[0].mirror);
+        // Picking a material that mirrors keeps a printed sheet unmirrored.
+        run(
+            &controller,
+            "sheet.set",
+            json!({"material": "Siser EasySubli iron-on"}),
+        )
+        .unwrap();
+        let design = controller.snapshot().unwrap().design.unwrap();
+        assert!(design.project.sheets[0].material.mirror && !design.project.sheets[0].mirror);
 
         // Turned off, it is an ordinary cut again.
         run(&controller, "sheet.set", json!({"print_and_cut": false})).unwrap();

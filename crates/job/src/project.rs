@@ -900,8 +900,14 @@ impl Project {
         Ok(())
     }
 
+    /// Turn print and cut on or off. A printed sheet is cut face up, so turning it on turns
+    /// Mirrored off.
     pub fn set_print_and_cut(&mut self, sheet: &str, on: bool) -> Result<(), String> {
-        self.sheet_mut(sheet)?.print_and_cut = on;
+        let sheet = self.sheet_mut(sheet)?;
+        sheet.print_and_cut = on;
+        if on {
+            sheet.mirror = false;
+        }
         self.revision += 1;
         Ok(())
     }
