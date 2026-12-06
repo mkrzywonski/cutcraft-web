@@ -224,6 +224,12 @@ impl Desktop {
                         ));
                     }
                 }
+                let aside = list(&data.report["set_aside"]).len();
+                if group == "Info" && aside > 0 {
+                    ui.weak(format!(
+                        "{aside} question(s) about parts you aren't cutting are set aside. They come back if you tick those parts under What to cut."
+                    ));
+                }
                 if entries.is_empty() {
                     ui.weak(if group == "Issues" {
                         "Nothing to resolve."

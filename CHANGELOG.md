@@ -4,6 +4,11 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.29.1 — 2026-12-06
+
+- Questions and problems about parts you aren't cutting no longer block the cut. When only a sticker sheet's cut-line layer is ticked, the artwork's questions are set aside, Info says how many, and they come back if the artwork is ticked again. `prepare.report` lists them under `set_aside`.
+- Fixed: a print-and-cut template opened in CutCraft asked for a style review. Its hidden guide now uses `display="none"`. The template's note says to draw cut lines as hairlines (0.1 mm or thinner); thicker lines are cut out as thin shapes.
+
 ## 0.29.0 — 2026-12-06
 
 - Start of print and cut, for cutting out printed stickers and printable vinyl. **File > Print-and-cut template…** downloads a blank page, in a standard or custom sheet size, with the registration marks a Silhouette Cameo reads: a filled square at the top-left and corner marks at the top-right and bottom-left. It has Artwork and Cut lines layers, plus a hidden guide showing where artwork must not go. AI tools get the same page with `registration_template`. Reading the marks and cutting the printed sheet come next.

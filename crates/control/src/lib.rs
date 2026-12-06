@@ -7,7 +7,7 @@ mod history;
 mod settings;
 pub use commands::{
     Authority, BatchOutcome, BatchStep, CommandError, CommandInfo, CommandOutput, Origin, Roots,
-    StepOutcome, automation_allowed, registration_template, rows,
+    StepOutcome, automation_allowed, registration_template, report_for_cut, rows,
 };
 pub use cutcraft_device::gpgl;
 pub use cutcraft_import::SourceView;
@@ -835,7 +835,7 @@ impl Controller {
             "changed": true,
             "rows_added": added,
             "rows_removed": removed,
-            "cut_ready": prepared.cut_ready,
+            "cut_ready": project.cut_ready(),
         });
         let updated = OpenDesign {
             path: source.to_string_lossy().into_owned(),

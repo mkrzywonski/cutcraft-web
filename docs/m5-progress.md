@@ -17,6 +17,7 @@ Claude builds M5 on `claude/m5` (developer, 2026-12-01). It starts from the fina
   - Tapping a field opens the iOS keyboard.
 - **0.26.1:** the window-size rule (#215). `/` always opens the workspace.
 - **0.27.1:** a sideways phone's Cut Preview gets about twice the height; the 360 px top bar fits; the Preview key is drawn.
+- **0.29.1:** questions and problems about unticked rows are set aside; the template no longer asks for a style review (developer, 2026-12-06).
 - **0.29.0:** print-and-cut template download (File menu and MCP `registration_template`) (developer, 2026-12-06).
 - **0.28.5:** the File menu in two labelled sections, Library and This device, with names that say where (developer, 2026-12-03).
 - **0.28.4:** the rotate handle turns the design live with its angle shown; Rotation and Turn 90° are under Artwork size and keep the centre (developer, 2026-12-03).
@@ -87,6 +88,9 @@ Done in 0.27.0: every item below is in egui, in both arrangements, and `/station
      cut relative to them, with a clear message when they aren't found;
    - the Practice Cameo simulates the search, including a small skew;
    - cut lines come from the existing colour or layer choice; nothing is cut when there are none.
+   - ~~questions about rows that aren't cut are set aside~~ (0.29.1);
+   - **a printed sheet isn't vinyl:** turn the weeding box off, and place the cut lines where the
+     marks put them on the page, not at the mat's corner;
    - **layer names:** What to cut by Layer shows the template's layers as `source/1`, `source/2`,
      `source/3` instead of their names (Artwork, Cut lines, Registration marks). Read layer names
      from `inkscape:label`, Illustrator's `data-name` or the group's id (found 2026-12-06 with the

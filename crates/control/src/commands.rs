@@ -1743,9 +1743,7 @@ impl Controller {
             "prepare.report" => {
                 decode::<NoParams>(params)?;
                 let design = self.design()?;
-                let mut report = design.prepared.clone();
-                report["answered_by"] = json!(design.answered_by);
-                value(report)
+                value(report_for_cut(&design))
             }
             "history.undo" | "history.redo" => {
                 let p: StepsParams = decode(params)?;
@@ -2620,7 +2618,7 @@ impl Controller {
             "cut.copy" => {
                 let p: CopyParams = decode(params)?;
                 let design = self.design()?;
-                if !p.test && !design.project.prepared.cut_ready {
+                if !p.test && !design.project.cut_ready() {
                     return Err(CommandError::new(
                         "not-cut-ready",
                         "Review the design's issues before cutting.",
@@ -2854,7 +2852,7 @@ impl Controller {
         Ok(ActionOutput::json(json!({
             "project": path,
             "design": design.path,
-            "cut_ready": design.project.prepared.cut_ready,
+            "cut_ready": design.project.cut_ready(),
         })))
     }
 
@@ -2884,10 +2882,10 @@ impl Controller {
         Ok(json!({
             "source": {"path": design.path, "project": design.project_path, "sha256": prepared.source_sha256, "status": status},
             "page": prepared.page,
-            "cut_ready": prepared.cut_ready,
-            "pending": prepared.pending.len(),
+            "cut_ready": project.cut_ready(),
+            "pending": prepared.pending.iter().filter(|q| project.concerns_cut(&q.source_ids)).count(),
             "blocking": prepared.diagnostics.iter()
-                .filter(|d| d.severity == Severity::Blocking)
+                .filter(|d| d.severity == Severity::Blocking && project.concerns_cut(&d.source_ids))
                 .map(|d| &d.code).collect::<Vec<_>>(),
             "pieces": prepared.pieces.len(),
             "cut_lines": prepared.cut_lines.len(),
@@ -3302,6 +3300,31 @@ fn sheet_json(project: &cutcraft_import::job::Project, number: usize) -> Value {
         "mat_profile": s.mat_profile().name,
         "test_spot": s.test_spot_mm.map(|[x, y]| json!({"x_mm": x, "y_mm": y})),
     })
+}
+
+/// The preparation report for what is being cut. Questions and blocking problems that concern
+/// only unticked rows move to `set_aside`: they come back if those rows are ticked again.
+pub fn report_for_cut(design: &OpenDesign) -> Value {
+    let project = &design.project;
+    let mut report = design.prepared.clone();
+    report["answered_by"] = json!(design.answered_by);
+    let mut set_aside = Vec::new();
+    for key in ["pending", "diagnostics"] {
+        let Some(items) = report[key].as_array().cloned() else {
+            continue;
+        };
+        let (kept, aside): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|item| {
+            let blocking = key == "pending" || item["severity"] == "blocking";
+            let ids: Vec<String> =
+                serde_json::from_value(item["source_ids"].clone()).unwrap_or_default();
+            !blocking || project.concerns_cut(&ids)
+        });
+        report[key] = json!(kept);
+        set_aside.extend(aside);
+    }
+    report["set_aside"] = json!(set_aside);
+    report["cut_ready"] = json!(project.cut_ready());
+    report
 }
 
 /// The choose-what-to-cut rows as `rows.list` reports them; the window shows the same list.
@@ -4183,6 +4206,92 @@ mod tests {
 
     fn run(c: &Controller, id: &str, params: Value) -> Result<Value, CommandError> {
         c.execute(Origin::Mcp, id, params, None).map(|o| o.value)
+    }
+
+    #[test]
+    fn questions_about_unticked_layers_are_set_aside_until_ticked_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (controller, read, _) = headless(dir.path());
+        // A sticker sheet on the print-and-cut template: artwork with a see-through blush
+        // (which asks a question), and a cut circle on its own layer.
+        let template = registration_template(json!({"width_mm":215.9,"height_mm":279.4})).unwrap();
+        let svg = template["content"]
+            .as_str()
+            .unwrap()
+            .replace(
+                r#"inkscape:label="Artwork (print)"/>"#,
+                r##"inkscape:label="Artwork (print)"><circle cx="60" cy="60" r="20" fill="#ffd166"/><ellipse cx="52" cy="64" rx="3" ry="2" fill="#ff8fa3" opacity="0.7"/></g>"##,
+            )
+            .replace(
+                r#"inkscape:label="Cut lines (hide before printing)"/>"#,
+                r##"inkscape:label="Cut lines (hide before printing)"><circle cx="60" cy="60" r="24" fill="none" stroke="#ff00ff" stroke-width="0.1"/></g>"##,
+            );
+        std::fs::write(read.join("stickers.svg"), svg).unwrap();
+        run(
+            &controller,
+            "design.open",
+            json!({"path": read.join("stickers.svg")}),
+        )
+        .unwrap();
+        let report = run(&controller, "prepare.report", json!({})).unwrap();
+        let codes: Vec<&str> = report["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["code"].as_str())
+            .collect();
+        assert!(!codes.contains(&"size.css_review"), "{codes:?}");
+        assert!(
+            !report["pending"].as_array().unwrap().is_empty(),
+            "{report}"
+        );
+        assert_eq!(report["cut_ready"], false);
+
+        run(&controller, "rows.group", json!({"by":"layer"})).unwrap();
+        let rows = run(&controller, "rows.list", json!({})).unwrap();
+        let rows = rows
+            .as_array()
+            .or_else(|| rows["rows"].as_array())
+            .unwrap()
+            .clone();
+        let cut_lines = json!({"kind":"layer","layer":"source/2"});
+        for row in &rows {
+            if row["row"] != cut_lines {
+                run(
+                    &controller,
+                    "cut.include",
+                    json!({"row":row["row"],"include":false}),
+                )
+                .unwrap();
+            }
+        }
+        let report = run(&controller, "prepare.report", json!({})).unwrap();
+        assert!(report["pending"].as_array().unwrap().is_empty(), "{report}");
+        assert!(!report["set_aside"].as_array().unwrap().is_empty());
+        assert_eq!(report["cut_ready"], true);
+        let design = controller.snapshot().unwrap().design.unwrap();
+        let plan =
+            cutcraft_path::plan_sheet(&design.project, &design.project.sheets[0].id).unwrap();
+        assert!(
+            !plan
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "plan.not_prepared"),
+            "{:?}",
+            plan.diagnostics
+        );
+
+        // Ticking the artwork again brings its question back.
+        let artwork = json!({"kind":"layer","layer":"source/1"});
+        run(
+            &controller,
+            "cut.include",
+            json!({"row":artwork,"include":true}),
+        )
+        .unwrap();
+        let report = run(&controller, "prepare.report", json!({})).unwrap();
+        assert!(!report["pending"].as_array().unwrap().is_empty());
+        assert_eq!(report["cut_ready"], false);
     }
 
     #[test]

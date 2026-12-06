@@ -694,6 +694,69 @@ impl Project {
         Ok(())
     }
 
+    /// Whether a preparation question or problem naming `source_ids` matters for what is being
+    /// cut. It doesn't when every object it names lies only in rows left out of the cut: a
+    /// printed sticker's artwork, say, when only its cut-line layer is cut. One without objects
+    /// concerns the whole design and always matters.
+    pub fn concerns_cut(&self, source_ids: &[String]) -> bool {
+        source_ids.is_empty()
+            || self.excluded_rows.is_empty()
+            || source_ids.iter().any(|id| !self.left_out(id))
+    }
+
+    /// The design is cut-ready for what is ticked: it has a page, and no question or blocking
+    /// problem about anything being cut is left.
+    pub fn cut_ready(&self) -> bool {
+        let prepared = &self.prepared;
+        if prepared.cut_ready {
+            return true;
+        }
+        prepared.page.is_some()
+            && !prepared
+                .pending
+                .iter()
+                .any(|q| self.concerns_cut(&q.source_ids))
+            && !prepared.diagnostics.iter().any(|d| {
+                d.severity == crate::Severity::Blocking && self.concerns_cut(&d.source_ids)
+            })
+    }
+
+    /// Every piece or line made from the source object `id` (or from anything inside it) is in
+    /// an unticked row. An object with nothing made yet, such as one waiting for an answer, is
+    /// placed by its layer.
+    fn left_out(&self, id: &str) -> bool {
+        let from = |sources: &[String]| {
+            sources.iter().any(|s| {
+                s == id || s.starts_with(&format!("{id}/")) || id.starts_with(&format!("{s}/"))
+            })
+        };
+        let excluded = |test: &dyn Fn(&RowKey) -> bool| self.excluded_rows.iter().any(test);
+        let mut made = false;
+        for piece in self.prepared.pieces.iter().filter(|p| from(&p.source_ids)) {
+            made = true;
+            if !excluded(&|r| r.has_piece(&piece.colour, &piece.layer)) {
+                return false;
+            }
+        }
+        for line in self
+            .prepared
+            .cut_lines
+            .iter()
+            .filter(|l| from(&l.source_ids))
+        {
+            made = true;
+            if !excluded(&|r| r.has_line(&line.colour, &line.layer)) {
+                return false;
+            }
+        }
+        if made {
+            return true;
+        }
+        // `source/<layer>/…`: an SVG or PDF layer's rows are named by that prefix.
+        let layer: String = id.split('/').take(2).collect::<Vec<_>>().join("/");
+        excluded(&|r| matches!(r, RowKey::Layer { layer: l } if *l == layer))
+    }
+
     /// Group rows by colour or by layer (spec §5.3). A new row stays unticked only when
     /// everything in it was unticked.
     pub fn set_group_by(&mut self, group_by: GroupBy) {

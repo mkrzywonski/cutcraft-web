@@ -205,7 +205,7 @@ pub fn plan_sheet(project: &Project, sheet_id: &str) -> Result<CutPlan, String> 
         .ok_or_else(|| format!("There is no {sheet_id}."))?;
     let design = &project.prepared;
     let mut diagnostics = Vec::new();
-    if !design.cut_ready {
+    if !project.cut_ready() {
         diagnostics.push(Diagnostic::blocking(
             "plan.not_prepared",
             "The design still has unanswered questions or blockers in Make cut-ready.",

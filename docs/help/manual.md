@@ -75,12 +75,14 @@ marks printed on the sheet.
    download the template. It is a blank page with three registration marks: a filled square at
    the top-left and corner marks at the top-right and bottom-left.
 2. Open the template in your design program (VectorCraft, Illustrator or Inkscape). Put the
-   artwork on the **Artwork** layer and the cut lines on the **Cut lines** layer. Keep artwork
+   artwork on the **Artwork** layer and the cut lines on the **Cut lines** layer, drawn as
+   hairlines 0.1 mm (0.25 pt) or thinner. A thicker line is cut out as a thin shape instead. Keep artwork
    inside the marks and away from them: the hidden **Keep clear** layer shows where. Don't move
    or resize the marks.
 3. Hide the Cut lines layer and print the page at **100 % (Actual size)**, marks included.
    Matte paper reads most reliably.
-4. Open the same design in CutCraft and choose the cut-line colour or layer under What to cut.
+4. Open the same design in CutCraft. Under What to cut, choose Layer and tick only the cut-line
+   layer. Questions about the artwork are set aside, because the artwork isn't being cut.
 
 Reading the marks and cutting the printed sheet are still being built. See `docs/print-and-cut.md`.
 

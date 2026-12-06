@@ -96,7 +96,7 @@ impl Marks {
             ));
         }
         let note = format!(
-            "Registration marks for a Silhouette Cameo. Page {} × {} mm; marks {} mm from the left and top; {} × {} mm between marks. Print at 100 % (Actual size). Keep artwork inside the dashed frame and out of the hatched corners. Put cut lines on the Cut lines layer and hide it before printing.",
+            "Registration marks for a Silhouette Cameo. Page {} × {} mm; marks {} mm from the left and top; {} × {} mm between marks. Print at 100 % (Actual size). Keep artwork inside the dashed frame and out of the hatched corners. Draw cut lines on the Cut lines layer as hairlines, 0.1 mm (0.25 pt) or thinner, and hide that layer before printing.",
             n(w),
             n(h),
             n(INSET_MM),
@@ -115,7 +115,7 @@ impl Marks {
       <line x1="0" y1="0" x2="0" y2="3" stroke="#d33" stroke-width="0.4"/>
     </pattern>
   </defs>
-  <g id="keep-clear" inkscape:groupmode="layer" inkscape:label="Keep clear (guide; hidden, don't print)" style="display:none">
+  <g id="keep-clear" inkscape:groupmode="layer" inkscape:label="Keep clear (guide; hidden, don't print)" display="none">
 {guide}    <rect x="{x0}" y="{y0}" width="{fw}" height="{fh}" fill="none" stroke="#d33" stroke-width="0.3" stroke-dasharray="2 1"/>
     <text x="{x0}" y="{ty}" font-family="sans-serif" font-size="3" fill="#d33">Keep artwork inside the dashed frame and out of the hatched corners.</text>
   </g>
@@ -223,7 +223,7 @@ mod tests {
         assert!(!svg.contains("mark-bottom-right"));
         // The guide is hidden so it never prints.
         assert!(svg.contains(
-            r#"inkscape:label="Keep clear (guide; hidden, don't print)" style="display:none""#
+            r#"inkscape:label="Keep clear (guide; hidden, don't print)" display="none""#
         ));
     }
 }

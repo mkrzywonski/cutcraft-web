@@ -1148,6 +1148,8 @@ impl Worker {
             ui.size_mm = cutcraft_path::design_size_mm(&open.project);
             // Deliberately select presentation fields: inspection contains filesystem paths and
             // embedded-source metadata which must never cross this boundary.
+            // Questions and problems about unticked rows are set aside (`report_for_cut`).
+            let for_cut = cutcraft_control::report_for_cut(open);
             let mut report = serde_json::Map::new();
             for key in [
                 "pending",
@@ -1155,8 +1157,9 @@ impl Worker {
                 "diagnostics",
                 "cut_ready",
                 "stroked_fills",
+                "set_aside",
             ] {
-                if let Some(value) = open.prepared.get(key) {
+                if let Some(value) = for_cut.get(key) {
                     report.insert(key.into(), value.clone());
                 }
             }
