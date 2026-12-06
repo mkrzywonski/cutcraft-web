@@ -120,6 +120,15 @@ Plottie is LGPL-3. The licence of py_silhouette was not confirmed. Possible clea
 Any motion test (the sensor search moves the head and the mat) follows the hardware rule: the
 developer present and confirming, Practice Cameo first.
 
+## 6. Agreed flow (developer, 2026-12-06)
+
+1. **Template:** CutCraft-Web makes a blank page with the registration marks, for a standard page
+   size (Letter, A4 and others) or a custom size. The user downloads it.
+2. **Design and print:** the user places the artwork on the template in Illustrator or VectorCraft
+   and prints it, marks included, on their own printer at 100 %.
+3. **Cut:** the user opens the design in CutCraft-Web, loads the printed sheet on the cutter, and
+   cuts. The cutter finds the marks and the cut follows the print.
+
 ## 5. Findings from inkscape-silhouette (GPL-2, read only, nothing copied)
 
 **The mark pattern is a standard: Silhouette's "Cameo/Portrait" type**, the type Silhouette Studio
