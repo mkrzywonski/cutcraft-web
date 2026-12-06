@@ -145,6 +145,11 @@ pub struct CutPlan {
     /// Where their piece's top-left corner sits, from the start corner.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub piece_at_mm: Option<[f64; 2]>,
+    /// Print and cut: the printed page's registration marks. The cutter finds them before it
+    /// cuts, and the operations are where the design puts them on the page, the page's top-left
+    /// at the start corner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registration: Option<registration::Marks>,
 }
 
 impl CutPlan {
@@ -213,10 +218,39 @@ pub fn plan_sheet(project: &Project, sheet_id: &str) -> Result<CutPlan, String> 
         ));
     }
     let mut items = sheet_items(design, sheet, &project.excluded_rows, project.scale);
+    // Print and cut (docs/print-and-cut.md): the marks are printed, never cut, and the cut stays
+    // where the design puts it on the page.
+    let found = if sheet.print_and_cut {
+        registration::find_marks(design)
+    } else {
+        None
+    };
+    if sheet.print_and_cut {
+        match &found {
+            None => diagnostics.push(Diagnostic::blocking(
+                "registration.not_found",
+                "Print and cut is on, but the design has no registration marks. Make it from the print-and-cut template (File › Print-and-cut template…), or turn Print and cut off.",
+                vec![],
+            )),
+            Some(found) => {
+                items.retain(|i| i.id.as_ref().is_none_or(|id| !found.pieces.contains(id)));
+            }
+        }
+        if (project.scale - 1.0).abs() > 1e-9
+            || sheet.placement.rotation_deg.rem_euclid(360.0) > 1e-9
+            || sheet.mirror
+        {
+            diagnostics.push(Diagnostic::blocking(
+                "registration.changed_size",
+                "Print and cut cuts the design at its printed size and position. Set the size back to Original size, the rotation to 0° and turn Mirror off.",
+                vec![],
+            ));
+        }
+    }
     // Layering marks sit outside the whole design in assembly coordinates, so every sheet with
     // them places its art and marks alike (spec §5.4).
     let mut marks = match (sheet.layering_marks, whole_design_bounds(project)) {
-        (true, Some(whole)) if !items.is_empty() => layering_marks(whole),
+        (true, Some(whole)) if !items.is_empty() && !sheet.print_and_cut => layering_marks(whole),
         _ => Vec::new(),
     };
     let design_bounds = bounds_of(
@@ -225,7 +259,29 @@ pub fn plan_sheet(project: &Project, sheet_id: &str) -> Result<CutPlan, String> 
             .chain(&marks)
             .flat_map(|i| i.points.iter().copied()),
     );
-    let transform = design_bounds.map(|b| placement_transform(sheet, b));
+    let transform = design_bounds
+        .filter(|_| !sheet.print_and_cut)
+        .map(|b| placement_transform(sheet, b));
+    if let Some(found) = &found {
+        let [x0, y0] = found.marks.origin_mm;
+        let [x1, y1] = [x0 + found.marks.span_mm[0], y0 + found.marks.span_mm[1]];
+        let outside: Vec<String> = items
+            .iter()
+            .filter(|i| {
+                i.points
+                    .iter()
+                    .any(|p| p.x < x0 || p.y < y0 || p.x > x1 || p.y > y1)
+            })
+            .filter_map(|i| i.id.clone())
+            .collect();
+        if !outside.is_empty() {
+            diagnostics.push(Diagnostic::blocking(
+                "registration.outside_marks",
+                "Some cut lines are outside the registration marks. Print and cut can only cut inside them: move those lines inside the dashed frame of the template.",
+                outside,
+            ));
+        }
+    }
     if let Some(t) = transform {
         for item in items.iter_mut().chain(&mut marks) {
             for p in &mut item.points {
@@ -286,6 +342,7 @@ pub fn plan_sheet(project: &Project, sheet_id: &str) -> Result<CutPlan, String> 
     let mut ordered = order(items, sheet.mat == Mat::Roll);
     ordered.extend(marks);
     if sheet.weed_lines
+        && !sheet.print_and_cut
         && art_placed
         && let Some(b) = placed
     {
@@ -295,6 +352,7 @@ pub fn plan_sheet(project: &Project, sheet_id: &str) -> Result<CutPlan, String> 
         ordered.extend(lines);
     }
     if sheet.weeding_box
+        && !sheet.print_and_cut
         && art_placed
         && let Some(b) = placed
     {
@@ -424,6 +482,7 @@ pub fn plan_sheet(project: &Project, sheet_id: &str) -> Result<CutPlan, String> 
         piece_mm: sheet.piece_mm,
         test_spot_mm: sheet.test_spot_mm,
         piece_at_mm: sheet.piece_at_mm,
+        registration: found.map(|f| f.marks),
     };
     plan.plan_id = plan_id(&plan)?;
     Ok(plan)
@@ -959,6 +1018,7 @@ fn calibration(
         piece_mm: None,
         test_spot_mm: None,
         piece_at_mm: None,
+        registration: None,
     };
     plan.plan_id = plan_id(&plan)?;
     Ok(plan)
@@ -1086,6 +1146,7 @@ pub fn test_cut_plan(project: &Project, sheet_id: &str, at: [f64; 2]) -> Result<
         piece_mm: sheet.piece_mm,
         test_spot_mm: None,
         piece_at_mm: sheet.piece_at_mm,
+        registration: None,
     };
     plan.plan_id = plan_id(&plan)?;
     Ok(plan)
@@ -1178,7 +1239,7 @@ fn contour_path(c: &Contour) -> BezPath {
 
 /// A polyline within [`FLATTEN_TOLERANCE_MM`] of the contour at its cut size (spec §7.2: size
 /// first, so the tolerance is in cut-space mm); closed ones end at their start.
-fn flatten(c: &Contour, scale: f64) -> Vec<Point> {
+pub(crate) fn flatten(c: &Contour, scale: f64) -> Vec<Point> {
     let mut points: Vec<Point> = Vec::new();
     let path = Affine::scale(scale) * contour_path(c);
     kurbo::flatten(path, FLATTEN_TOLERANCE_MM, |el| match el {

@@ -200,6 +200,8 @@ pub struct Profile {
     pub start_delay_s: f64,
     /// After FG, status says Ready this long whatever is loaded.
     pub firmware_status_transient_s: f64,
+    /// How long finding the registration marks takes (an assumption, not measured).
+    pub mark_search_s: f64,
     /// Unverified setup timing experiments. Zero by default; these are not hardware evidence.
     pub track_enhancing_s: f64,
     /// Conservative interpretation of the observed off-paper FN0 probe, not a full protocol
@@ -236,6 +238,7 @@ impl Profile {
             turn_s_per_rad: 0.005,
             start_delay_s: 1.0,
             firmware_status_transient_s: 1.25,
+            mark_search_s: 8.0,
             track_enhancing_s: 0.0,
             fn0_rebases_origin: true,
             alignment_tick_s: 0.0,

@@ -243,6 +243,10 @@ struct SheetSetParams {
     weed_inverted: Option<bool>,
     /// Marks at the same place on every sheet that has them, for lining up layers.
     layering_marks: Option<bool>,
+    /// Print and cut: the sheet is a printed page with registration marks. The cutter finds the
+    /// marks before it cuts, and cuts where the design puts the lines on the page. On by
+    /// default when the design has the marks.
+    print_and_cut: Option<bool>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1901,6 +1905,9 @@ impl Controller {
                     if let Some(on) = p.layering_marks {
                         project.set_layering_marks(&id, on)?;
                     }
+                    if let Some(on) = p.print_and_cut {
+                        project.set_print_and_cut(&id, on)?;
+                    }
                     Ok(sheet_json(project, 1))
                 })
             }
@@ -3293,6 +3300,8 @@ fn sheet_json(project: &cutcraft_import::job::Project, number: usize) -> Value {
         "weed_lines": s.weed_lines,
         "weed_inverted": s.weed_inverted,
         "layering_marks": s.layering_marks,
+        "print_and_cut": s.print_and_cut,
+        "registration": cutcraft_path::registration::find_marks(&project.prepared).map(|f| f.marks),
         "piece": s.piece_mm.map(|[w, h]| {
             let [x, y] = s.piece_at_mm.unwrap_or([0.0, 0.0]);
             json!({"width_mm": w, "height_mm": h, "x_mm": x, "y_mm": y})
@@ -3837,6 +3846,16 @@ pub(crate) fn result_schema(id: &str) -> Value {
                 "x and y in mm from the start corner, rotate in degrees.",
             ),
             ("weeding_box", B, "A weeding box is cut around the artwork."),
+            (
+                "print_and_cut",
+                B,
+                "Print and cut: the cutter finds the registration marks before it cuts.",
+            ),
+            (
+                "registration",
+                ON,
+                "The registration marks found in the design (page_mm, origin_mm, span_mm), or null.",
+            ),
             ("weed_lines", B, "Weed lines are cut through the waste."),
             (
                 "weed_inverted",
@@ -4214,6 +4233,81 @@ mod tests {
 
     fn run(c: &Controller, id: &str, params: Value) -> Result<Value, CommandError> {
         c.execute(Origin::Mcp, id, params, None).map(|o| o.value)
+    }
+
+    /// A sticker sheet on the print-and-cut template: one cut circle on the Cut lines layer.
+    fn sticker_sheet() -> String {
+        let template = registration_template(json!({"width_mm":215.9,"height_mm":279.4})).unwrap();
+        template["content"].as_str().unwrap().replace(
+            r#"inkscape:label="Cut lines (hide before printing)"/>"#,
+            r##"inkscape:label="Cut lines (hide before printing)"><circle cx="60" cy="60" r="24" fill="none" stroke="#ff00ff" stroke-width="0.1"/></g>"##,
+        )
+    }
+
+    #[test]
+    fn a_design_with_registration_marks_is_cut_as_print_and_cut() {
+        let dir = tempfile::tempdir().unwrap();
+        let (controller, read, _) = headless(dir.path());
+        std::fs::write(read.join("stickers.svg"), sticker_sheet()).unwrap();
+        run(
+            &controller,
+            "design.open",
+            json!({"path": read.join("stickers.svg")}),
+        )
+        .unwrap();
+        let design = controller.snapshot().unwrap().design.unwrap();
+        let sheet = &design.project.sheets[0];
+        assert!(sheet.print_and_cut, "marks found: print and cut is on");
+        let plan = cutcraft_path::plan_sheet(&design.project, &sheet.id).unwrap();
+        assert!(plan.valid, "{:?}", plan.diagnostics);
+        let marks = plan.registration.unwrap();
+        assert_eq!(marks.origin_mm, [10.0, 10.0]);
+        assert!((marks.span_mm[0] - 195.9).abs() < 0.01 && (marks.span_mm[1] - 259.4).abs() < 0.01);
+        // Only the circle is cut, where it is printed: no marks, no weeding box.
+        assert!(
+            plan.operations
+                .iter()
+                .all(|op| op.kind == cutcraft_path::OperationKind::Line),
+            "{:?}",
+            plan.operations.iter().map(|o| o.kind).collect::<Vec<_>>()
+        );
+        let [x0, y0, x1, y1] = plan.bounds_mm.unwrap();
+        assert!(
+            (x0 - 36.0).abs() < 0.2
+                && (y0 - 36.0).abs() < 0.2
+                && (x1 - 84.0).abs() < 0.2
+                && (y1 - 84.0).abs() < 0.2,
+            "{:?}",
+            plan.bounds_mm
+        );
+
+        // Turned off, it is an ordinary cut again.
+        run(&controller, "sheet.set", json!({"print_and_cut": false})).unwrap();
+        let design = controller.snapshot().unwrap().design.unwrap();
+        let plan =
+            cutcraft_path::plan_sheet(&design.project, &design.project.sheets[0].id).unwrap();
+        assert!(plan.registration.is_none());
+
+        // A design without marks: turning it on raises an issue.
+        run(
+            &controller,
+            "design.open",
+            json!({"path": read.join("design.svg")}),
+        )
+        .unwrap();
+        let design = controller.snapshot().unwrap().design.unwrap();
+        assert!(!design.project.sheets[0].print_and_cut);
+        let sheet = run(&controller, "sheet.set", json!({"print_and_cut": true})).unwrap();
+        assert!(sheet["registration"].is_null(), "{sheet}");
+        let design = controller.snapshot().unwrap().design.unwrap();
+        let plan =
+            cutcraft_path::plan_sheet(&design.project, &design.project.sheets[0].id).unwrap();
+        assert!(!plan.valid);
+        assert!(
+            plan.diagnostics
+                .iter()
+                .any(|d| d.code == "registration.not_found")
+        );
     }
 
     #[test]

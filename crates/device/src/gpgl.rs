@@ -91,12 +91,83 @@ pub struct EncodedPlan {
     pub quantization_budget_mm: f64,
     /// Largest distance any sent point moved from its plan point.
     pub max_quantization_error_mm: f64,
+    /// Print and cut: the cutter must find the registration marks before the stream is sent.
+    /// The stream's coordinates are then measured from the top-left mark.
+    pub registration: Option<MarkSearch>,
+}
+
+/// What the cutter is told to find the registration marks (`docs/print-and-cut.md` §5), in
+/// device units, `[x, y]` (x across, y along the feed).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct MarkSearch {
+    /// Roughly where the top-left mark is, from the start corner.
+    pub origin: [i32; 2],
+    /// From the top-left mark's outer corner to the other marks' outer corners.
+    pub span: [i32; 2],
+}
+
+impl MarkSearch {
+    /// How far before the top-left mark the cutter starts looking, in mm.
+    pub const MARGIN_MM: f64 = 10.0;
+
+    /// The commands, ETX-framed: Cameo/Portrait marks of the template's size, then an automatic
+    /// search. The cutter answers once it has found them, or failed to.
+    pub fn commands(&self, model: &Model) -> Vec<u8> {
+        let units = |mm: f64| (mm * model.units_per_mm).round() as i64;
+        let margin = units(Self::MARGIN_MM);
+        let mut out = Vec::new();
+        for text in [
+            "TB99".to_owned(),
+            "TB52,2".to_owned(),
+            format!("TB51,{}", units(cutcraft_path::registration::ARM_MM)),
+            format!("TB53,{}", units(cutcraft_path::registration::LINE_MM)),
+            "TB55,1".to_owned(),
+            format!(
+                "TB123,{},{},{},{}",
+                self.span[1],
+                self.span[0],
+                (i64::from(self.origin[1]) - margin).max(0),
+                (i64::from(self.origin[0]) - margin).max(0)
+            ),
+        ] {
+            out.extend_from_slice(text.as_bytes());
+            out.push(ETX);
+        }
+        out
+    }
 }
 
 /// Encode a validated plan. Refuses (with blocking diagnostics) an invalid plan, settings outside
 /// the model's ranges, and contours that collapse, duplicate or leave the area at device
 /// resolution (spec §7.2).
 pub fn encode(plan: &CutPlan, model: &Model) -> Result<EncodedPlan, Vec<Diagnostic>> {
+    // Print and cut: once the cutter has found the marks, its origin is the top-left mark.
+    let units = model.units_per_mm;
+    let registration = plan.registration.map(|m| MarkSearch {
+        origin: m.origin_mm.map(|v| (v * units).round() as i32),
+        span: m.span_mm.map(|v| (v * units).round() as i32),
+    });
+    let shifted;
+    let plan = match &plan.registration {
+        Some(marks) => {
+            let [dx, dy] = marks.origin_mm;
+            let mut copy = plan.clone();
+            let shift = |points: &mut Vec<[f64; 2]>| {
+                for p in points {
+                    *p = [p[0] - dx, p[1] - dy];
+                }
+            };
+            for op in &mut copy.operations {
+                shift(&mut op.points);
+                if let Some(path) = &mut op.tool_path {
+                    shift(path);
+                }
+            }
+            shifted = copy;
+            &shifted
+        }
+        None => plan,
+    };
     let mut problems = Vec::new();
     if !plan.valid {
         problems.push(Diagnostic::blocking(
@@ -139,7 +210,6 @@ pub fn encode(plan: &CutPlan, model: &Model) -> Result<EncodedPlan, Vec<Diagnost
         )),
     };
 
-    let units = model.units_per_mm;
     let limit = [
         (model.width_mm.min(plan.cutting_area_mm[0]) * units).floor() as i64,
         (plan.cutting_area_mm[1] * units).floor() as i64,
@@ -287,6 +357,7 @@ pub fn encode(plan: &CutPlan, model: &Model) -> Result<EncodedPlan, Vec<Diagnost
         passes,
         quantization_budget_mm: model.quantization_budget_mm(),
         max_quantization_error_mm: max_error,
+        registration,
     })
 }
 
@@ -480,6 +551,7 @@ mod tests {
             piece_mm: None,
             test_spot_mm: None,
             piece_at_mm: None,
+            registration: None,
         }
     }
 

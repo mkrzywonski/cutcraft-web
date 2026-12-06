@@ -4,6 +4,12 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.30.0 — 2026-12-06
+
+- Print and cut: cut out a printed sheet using its registration marks. **Print and cut** under Cutting aids turns on by itself when the opened design has the template's marks. With it on, the cutter finds the marks first ("Finding the registration marks…") and cuts where the cut lines are on the page. The marks themselves are never cut, and no weeding box, weed lines or layering marks are added. If the cutter can't find the marks, nothing is cut and the message says what to check.
+- Issues say when Print and cut is on but the design has no marks, when the design was resized, rotated or mirrored, and when cut lines are outside the marks.
+- The Cut screen says where to put the printed sheet. The Practice Cameo simulates the search. `sheet.set` takes `print_and_cut`, and the sheet reports the marks it found as `registration`.
+
 ## 0.29.2 — 2026-12-06
 
 - Info shows only notes about what is being cut. Notes such as "Joined overlapping shapes" for unticked layers or colours are hidden, Info says how many, and they come back when those parts are ticked. `prepare.report` counts them in `notes_set_aside`.

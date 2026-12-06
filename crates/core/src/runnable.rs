@@ -51,6 +51,12 @@ impl Runnable {
         let mut hash = Sha256::new();
         hash.update(encoded.model.as_bytes());
         hash.update(&encoded.bytes);
+        // Print and cut: the mark search is part of what is sent.
+        if let Some(search) = &encoded.registration {
+            for value in search.origin.iter().chain(&search.span) {
+                hash.update(value.to_le_bytes());
+            }
+        }
         for value in [
             mm_per_s,
             machine.travel_mm_s,

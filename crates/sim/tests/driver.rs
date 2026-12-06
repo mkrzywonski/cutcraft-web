@@ -67,6 +67,62 @@ fn a_sheet_completes_only_once_the_cutter_is_idle() {
 }
 
 #[test]
+fn print_and_cut_finds_the_marks_first_and_cuts_from_the_top_left_mark() {
+    let (mut plan, _) = encoded();
+    // Move the test design inside the marks, as a design on the template would be.
+    for op in &mut plan.operations {
+        for p in op
+            .points
+            .iter_mut()
+            .chain(op.tool_path.iter_mut().flatten())
+        {
+            *p = [p[0] + 15.0, p[1] + 15.0];
+        }
+    }
+    plan.registration = Some(cutcraft_path::registration::Marks {
+        page_mm: [215.9, 279.4],
+        origin_mm: [10.0, 10.0],
+        span_mm: [195.9, 259.4],
+    });
+    let encoded = gpgl::encode(&plan, &CAMEO_1).unwrap();
+    // The stream itself is measured from the mark.
+    let first_move = String::from_utf8_lossy(&encoded.bytes)
+        .split('\u{3}')
+        .find(|c| c.starts_with('M'))
+        .unwrap()
+        .to_owned();
+    let search = encoded.registration.unwrap();
+    assert_eq!(search.origin, [200, 200]);
+    assert_eq!(
+        String::from_utf8_lossy(&search.commands(&CAMEO_1)),
+        "TB99\u{3}TB52,2\u{3}TB51,400\u{3}TB53,10\u{3}TB55,1\u{3}TB123,5188,3918,0,0\u{3}"
+    );
+    let sim = simulator("normal", encoded.bytes.len());
+    let mut phases = Vec::new();
+    let outcome = driver::run(
+        &mut sim.transport(),
+        &sim,
+        &job(&encoded),
+        &Controls::default(),
+        |p| {
+            if phases.last() != Some(&p.phase) {
+                phases.push(p.phase);
+            }
+        },
+    );
+    assert!(matches!(outcome, Outcome::Completed { .. }), "{outcome:?}");
+    assert_eq!(
+        phases.first(),
+        Some(&Phase::FindingMarks),
+        "{phases:?} {first_move}"
+    );
+    // The simulated cutter found the marks where they were printed, so what it cut lands where
+    // the plan (in page millimetres) has it.
+    let report = sim.with_machine(|m| parity::check(&plan, m, CAMEO_1.quantization_budget_mm()));
+    assert!(report.matches, "{report:#?}");
+}
+
+#[test]
 fn pause_waits_for_a_cut_boundary_and_resume_finishes_the_sheet() {
     let (plan, encoded) = encoded();
     let sim = simulator("normal", encoded.bytes.len());
@@ -167,6 +223,7 @@ fn faults_are_reported_as_interruptions_or_not_loaded() {
             Outcome::Refused { .. } => "refused",
             Outcome::Interrupted { .. } => "interrupted",
             Outcome::Stopped { .. } => "stopped",
+            Outcome::MarksNotFound { .. } => "marks-not-found",
         };
         assert_eq!(got, expect, "{scenario}: {outcome:?}");
     }

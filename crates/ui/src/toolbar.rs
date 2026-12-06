@@ -783,12 +783,24 @@ impl Desktop {
                 }
             }
         });
+        if !busy && self.remote.snapshot.ui.sheet["print_and_cut"] == true {
+            ui.label(
+                "Print and cut: put the printed sheet at the mat's top-left corner, the side with the square first. The cutter finds the marks, then cuts.",
+            );
+        }
         if busy {
             if stopping {
                 ui.spinner();
                 ui.label("Waiting for the cutter to stop.");
             } else if v["progress"].is_null() {
                 ui.label("Starting… checking the cutter is ready.");
+            } else if v["progress"]["phase"] == "finding-marks" {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(
+                        "Finding the registration marks… Nothing is cut until they are found.",
+                    );
+                });
             } else {
                 let fraction = (crate::number(&v["progress"]["fraction"]) as f32).clamp(0., 1.);
                 ui.add(

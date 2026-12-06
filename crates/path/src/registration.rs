@@ -6,7 +6,7 @@
 //! then finds them itself. CutCraft-Web makes a blank page with the marks; the end user places the
 //! artwork on it in their design program and prints it there.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// From the page's left and top edges to the marks' outer corners.
 pub const INSET_MM: f64 = 10.0;
@@ -24,7 +24,7 @@ pub const MIN_PAGE_MM: f64 = 2.0 * INSET_MM + 2.0 * KEEP_CLEAR_MM + 10.0;
 pub const MAX_PAGE_MM: [f64; 2] = [304.8, 609.6];
 
 /// Where the marks sit on a page, as the cutter needs to be told.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Marks {
     /// The page, width (across the cutter) × height (the edge that goes in first is the top).
     pub page_mm: [f64; 2],
@@ -155,6 +155,107 @@ impl Marks {
             blex = n(x0 + ARM_MM),
         )
     }
+}
+
+/// How far a found mark's size may differ from the template's, in mm. Prints and design
+/// programs round, and a stroke's caps add a little.
+const SIZE_TOLERANCE_MM: f64 = 1.0;
+/// How far the "L" marks may be out of line with the square, in mm.
+const LINE_UP_TOLERANCE_MM: f64 = 1.5;
+
+/// Registration marks found in a design, and the pieces that are the marks.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Found {
+    pub marks: Marks,
+    /// The prepared pieces that are the marks: printed, never cut.
+    pub pieces: Vec<String>,
+}
+
+/// Look for the Cameo mark set among a design's shapes, at the design's own size: a filled
+/// square, an "L" whose top lines up with it to the right, and one whose left lines up with it
+/// below. Where the page is unknown, the marks' own span stands in for it.
+pub fn find_marks(design: &cutcraft_job::PreparedDesign) -> Option<Found> {
+    struct Shape {
+        id: String,
+        bounds: [f64; 4],
+        area: f64,
+    }
+    let shapes: Vec<Shape> = design
+        .pieces
+        .iter()
+        .filter(|p| p.holes.is_empty())
+        .filter_map(|p| {
+            let points = crate::flatten(&p.outer, 1.0);
+            let first = points.first()?;
+            let mut b = [first.x, first.y, first.x, first.y];
+            for q in &points {
+                b = [b[0].min(q.x), b[1].min(q.y), b[2].max(q.x), b[3].max(q.y)];
+            }
+            let area = points
+                .windows(2)
+                .map(|w| w[0].x * w[1].y - w[1].x * w[0].y)
+                .sum::<f64>()
+                .abs()
+                / 2.0;
+            Some(Shape {
+                id: p.id.clone(),
+                bounds: b,
+                area,
+            })
+        })
+        .collect();
+    let near = |a: f64, b: f64, tolerance: f64| (a - b).abs() <= tolerance;
+    let size = |s: &Shape| [s.bounds[2] - s.bounds[0], s.bounds[3] - s.bounds[1]];
+    let is_square = |s: &Shape| {
+        let [w, h] = size(s);
+        near(w, SQUARE_MM, SIZE_TOLERANCE_MM)
+            && near(h, SQUARE_MM, SIZE_TOLERANCE_MM)
+            && s.area > 0.8 * w * h
+    };
+    // An L is two thin arms: about the arms' area, far less than its box.
+    let is_l = |s: &Shape| {
+        let [w, h] = size(s);
+        near(w, ARM_MM, SIZE_TOLERANCE_MM)
+            && near(h, ARM_MM, SIZE_TOLERANCE_MM)
+            && s.area < 0.25 * w * h
+            && s.area > 0.1 * ARM_MM
+    };
+    for square in shapes.iter().filter(|s| is_square(s)) {
+        let [x0, y0, ..] = square.bounds;
+        let right = shapes
+            .iter()
+            .filter(|s| is_l(s))
+            .filter(|s| {
+                near(s.bounds[1], y0, LINE_UP_TOLERANCE_MM)
+                    && s.bounds[2] > x0 + 2.0 * KEEP_CLEAR_MM
+            })
+            .max_by(|a, b| a.bounds[2].total_cmp(&b.bounds[2]));
+        let below = shapes
+            .iter()
+            .filter(|s| is_l(s))
+            .filter(|s| {
+                near(s.bounds[0], x0, LINE_UP_TOLERANCE_MM)
+                    && s.bounds[3] > y0 + 2.0 * KEEP_CLEAR_MM
+            })
+            .max_by(|a, b| a.bounds[3].total_cmp(&b.bounds[3]));
+        if let (Some(right), Some(below)) = (right, below) {
+            let span = [right.bounds[2] - x0, below.bounds[3] - y0];
+            let page = design
+                .page
+                .as_ref()
+                .map(|p| [p.width_mm, p.height_mm])
+                .unwrap_or([x0 + span[0] + INSET_MM, y0 + span[1] + INSET_MM]);
+            return Some(Found {
+                marks: Marks {
+                    page_mm: page,
+                    origin_mm: [x0, y0],
+                    span_mm: span,
+                },
+                pieces: vec![square.id.clone(), right.id.clone(), below.id.clone()],
+            });
+        }
+    }
+    None
 }
 
 /// Millimetres for SVG: three decimals at most, no trailing zeros.

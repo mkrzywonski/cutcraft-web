@@ -291,7 +291,9 @@ impl Desktop {
                     Legend::Line(Color32::from_rgb(220, 0, 160)),
                     "Cut lines",
                 );
-                if self.canvas_sheet()["weeding_box"] == true {
+                if self.canvas_sheet()["weeding_box"] == true
+                    && self.canvas_sheet()["print_and_cut"] != true
+                {
                     ui.label("Weeding box around the artwork");
                 }
                 legend(
@@ -592,6 +594,8 @@ impl Desktop {
                     .mat
                     .as_ref()
                     .map_or([0., 0.], |m| m.origin_mm);
+                let shift = motion.start_mm.unwrap_or([0., 0.]);
+                let origin = [origin[0] + shift[0], origin[1] + shift[1]];
                 crate::motion::draw(&painter, motion, estimate.as_ref(), origin, point);
             } else if mat || pane == 1 || self.screen() == "overlay" {
                 let mut last = None;

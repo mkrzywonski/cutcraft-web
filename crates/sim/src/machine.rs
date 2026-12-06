@@ -75,6 +75,7 @@ enum Step {
     Line { to: Point, down: bool },
     Setting(Command),
     Firmware,
+    MarkSearch { start: Point },
 }
 
 #[derive(Debug)]
@@ -324,6 +325,7 @@ impl Machine {
             Command::Move(points) => self.enqueue_lines(points, false, bytes),
             Command::Draw(points) => self.enqueue_lines(points, true, bytes),
             Command::Firmware => self.enqueue(Step::Firmware, bytes),
+            Command::MarkSearch { start, .. } => self.enqueue(Step::MarkSearch { start }, bytes),
             setting => self.enqueue(Step::Setting(setting), bytes),
         }
     }
@@ -405,6 +407,24 @@ impl Machine {
                 self.replies.push(ETX);
                 self.transient_ready_until =
                     self.now + overhead + self.profile.firmware_status_transient_s;
+            }
+            Step::MarkSearch { start } => {
+                // The simulated sheet is printed true and laid square: the marks are where the
+                // search was told to look, its margin in. Nothing loaded: nothing to find.
+                if self.media.is_some() {
+                    let margin = (10.0 * self.profile.units_per_mm).round() as i32;
+                    self.origin = Point {
+                        y: start.y + margin,
+                        x: start.x + margin,
+                    };
+                    self.position = self.origin;
+                    self.heading = None;
+                    self.replies.extend(b"    0");
+                } else {
+                    self.replies.extend(b"    1");
+                }
+                self.replies.push(ETX);
+                active.end = begin + overhead + self.profile.mark_search_s;
             }
             Step::Line { to, down } => {
                 // Apply the frame when the queued move executes, after earlier settings.

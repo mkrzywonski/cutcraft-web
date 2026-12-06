@@ -81,10 +81,18 @@ marks printed on the sheet.
    or resize the marks.
 3. Hide the Cut lines layer and print the page at **100 % (Actual size)**, marks included.
    Matte paper reads most reliably.
-4. Open the same design in CutCraft. Under What to cut, choose Layer and tick only the cut-line
-   layer. Questions about the artwork are set aside, because the artwork isn't being cut.
+4. Open the same design in CutCraft. It finds the registration marks and turns on **Print and
+   cut** under Cutting aids. Under What to cut, choose Layer and tick only the cut-line layer.
+   Questions about the artwork are set aside, because the artwork isn't being cut.
+5. Choose **Cut**. Put the printed sheet, printed side up, against the mat's top-left corner, the
+   edge with the black square going in first, and load the mat. Press **Start**. The cutter
+   looks for the marks first ("Finding the registration marks…"), then cuts where the cut lines
+   are on the page. If it can't find them, nothing is cut: check the sheet's position, that the
+   marks printed dark and whole, and that no bright light shines on the sheet.
 
-Reading the marks and cutting the printed sheet are still being built. See `docs/print-and-cut.md`.
+With Print and cut on, the cut stays where it is on the page: it can't be moved, resized,
+rotated or mirrored, and no weeding box, weed lines or layering marks are cut. If you turn Print
+and cut on for a design without registration marks, Issues says so.
 
 ## Save and recover work
 

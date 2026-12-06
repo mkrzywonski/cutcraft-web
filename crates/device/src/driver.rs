@@ -101,6 +101,8 @@ impl Controls {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Phase {
+    /// Print and cut: the cutter is looking for the registration marks. Nothing is cut yet.
+    FindingMarks,
     Sending,
     Pausing,
     Paused,
@@ -191,6 +193,8 @@ pub enum Outcome {
     NotLoaded,
     /// Communication failed or the material went away: what was cut is uncertain.
     Interrupted { reason: String, passes_sent: usize },
+    /// Print and cut: the cutter didn't find the registration marks, so nothing was cut.
+    MarksNotFound { reason: String },
 }
 
 /// One plan to cut, with the speeds the estimates use.
@@ -492,6 +496,54 @@ fn settle(transport: &mut impl Transport, clock: &impl Clock, controls: &Control
 fn write_timeout(commands: &[Command]) -> Duration {
     let longest = commands.iter().map(|c| c.duration_s).fold(0.0, f64::max);
     WRITE_TIMEOUT.max(Duration::from_secs_f64(longest * MAX_PACE * 2.0))
+}
+
+/// The longest the cutter may take to answer a registration-mark search.
+const MARK_SEARCH_TIMEOUT_S: f64 = 40.0;
+
+enum MarkSearchResult {
+    Found,
+    NotFound(String),
+    Stopped,
+    Failed(TransportError),
+}
+
+/// Print and cut: tell the cutter about the marks and wait for it to find them. It answers
+/// `"    0"` when it has (`docs/print-and-cut.md` §5); anything else, or no answer in time, is
+/// not found. Stop is honoured while it looks.
+fn search_marks(
+    transport: &mut impl Transport,
+    clock: &impl Clock,
+    controls: &Controls,
+    search: &gpgl::MarkSearch,
+) -> MarkSearchResult {
+    if let Err(error) = write_all(transport, &search.commands(&gpgl::CAMEO_1), WRITE_TIMEOUT) {
+        return MarkSearchResult::Failed(error);
+    }
+    let deadline = clock.now_s() + MARK_SEARCH_TIMEOUT_S;
+    let mut reply = Vec::new();
+    let mut byte = [0u8; 1];
+    loop {
+        if controls.stopping() {
+            return MarkSearchResult::Stopped;
+        }
+        match transport.read(&mut byte, Duration::from_millis(500)) {
+            Ok(_) if byte[0] == ETX => break,
+            Ok(_) if reply.len() < 32 => reply.push(byte[0]),
+            Ok(_) => return MarkSearchResult::NotFound("an unexpected answer".into()),
+            Err(TransportError::Timeout) => {}
+            Err(error) => return MarkSearchResult::Failed(error),
+        }
+        if clock.now_s() > deadline {
+            return MarkSearchResult::NotFound("no answer".into());
+        }
+    }
+    let text = String::from_utf8_lossy(&reply).trim().to_owned();
+    if text == "0" {
+        MarkSearchResult::Found
+    } else {
+        MarkSearchResult::NotFound(format!("answer {text:?}"))
+    }
 }
 
 /// A tool-up move to where the tool is: the blade-up request (hypothesis).
@@ -826,6 +878,31 @@ fn run_checked(
         Settled::NoAnswer(error) => {
             return run.interrupted(format!("The cutter did not answer: {error}."));
         }
+    }
+    if let Some(search) = &job.plan.registration {
+        if !matches!(permission, Permission::Production) {
+            return Outcome::Refused {
+                reason: "Print and cut is only sent as a production job. Nothing sent.".into(),
+            };
+        }
+        run.progress(Phase::FindingMarks);
+        match search_marks(run.transport, clock, controls, search) {
+            MarkSearchResult::Found => {}
+            MarkSearchResult::Stopped => return run.stop(None),
+            MarkSearchResult::NotFound(detail) => {
+                // Let the head come back to rest before the cutter is used again.
+                let _ = run.wait_idle(Phase::Stopping);
+                return Outcome::MarksNotFound {
+                    reason: format!("The cutter didn't find the registration marks ({detail})."),
+                };
+            }
+            MarkSearchResult::Failed(error) => {
+                return run.interrupted(format!(
+                    "The cutter stopped answering while it looked for the registration marks: {error}."
+                ));
+            }
+        }
+        run.busy_until = clock.now_s();
     }
     let mut at: Option<[i32; 2]> = None;
     let mut last_status = clock.now_s();

@@ -895,7 +895,7 @@ impl Controller {
                 let p = p.clone();
                 let _ = self.update_cutting(|c| {
                     let state = match p.phase {
-                        Phase::Sending => CutState::Sending,
+                        Phase::FindingMarks | Phase::Sending => CutState::Sending,
                         Phase::Draining => CutState::Draining,
                         Phase::Pausing => CutState::Pausing,
                         Phase::Paused => CutState::Paused,
@@ -955,6 +955,13 @@ impl Controller {
                     c.state = CutState::AwaitingSetup;
                     c.progress = None;
                     c.message = Some(format!("The job was refused before sending anything: {reason}"));
+                }
+                Outcome::MarksNotFound { reason } => {
+                    c.state = CutState::AwaitingSetup;
+                    c.progress = None;
+                    c.message = Some(format!(
+                        "{reason} Nothing was cut. Check the printed sheet is at the mat's top-left corner, the marks are printed dark and whole, and no light shines on it, then press Start again."
+                    ));
                 }
                 Outcome::NotLoaded => {
                     c.state = CutState::AwaitingSetup;

@@ -277,6 +277,10 @@ fn included_by_default() -> bool {
 pub struct CutMotion {
     pub units_per_mm: f64,
     pub passes: Vec<MotionPass>,
+    /// Print and cut: where the cutter's coordinates start once it has found the marks (the
+    /// top-left mark), in mm from the start corner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_mm: Option<[f64; 2]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

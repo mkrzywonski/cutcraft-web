@@ -719,6 +719,10 @@ impl Controller {
                 let (inspection, prepared) =
                     cutcraft_import::inspect_and_prepare(&path, &bytes, &recipe)?;
                 let mut project = Project::new(prepared.clone(), MachineProfile::cameo_1());
+                // A printed sheet: its registration marks turn print and cut on.
+                if cutcraft_path::registration::find_marks(&project.prepared).is_some() {
+                    project.sheets[0].print_and_cut = true;
+                }
                 let snapshot = self.snapshot()?;
                 let id = project.sheets[0].id.clone();
                 // Their chosen starting material wins; otherwise the one they were last using.

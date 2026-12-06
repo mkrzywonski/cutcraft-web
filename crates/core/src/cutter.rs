@@ -799,7 +799,10 @@ impl Cutter {
         self.progress = None;
         if matches!(
             &outcome,
-            Outcome::Completed { .. } | Outcome::Refused { .. } | Outcome::NotLoaded
+            Outcome::Completed { .. }
+                | Outcome::Refused { .. }
+                | Outcome::NotLoaded
+                | Outcome::MarksNotFound { .. }
         ) {
             self.complete_stop(execution);
         }
@@ -826,6 +829,10 @@ impl Cutter {
             }
             Outcome::Interrupted { reason, .. } => self.uncertain(&reason),
             Outcome::Refused { reason } => {
+                self.record(execution, kind, &job, Ended::NotRun { reason });
+                self.activity = Activity::Idle;
+            }
+            Outcome::MarksNotFound { reason } => {
                 self.record(execution, kind, &job, Ended::NotRun { reason });
                 self.activity = Activity::Idle;
             }

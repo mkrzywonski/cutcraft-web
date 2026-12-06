@@ -45,6 +45,9 @@ pub enum Command {
     Setup { code: String, args: Vec<i32> },
     /// `FF…` / `FE…`: corner settings, kept verbatim.
     Corner { code: String, args: Vec<i32> },
+    /// `TB123,h,w,top,left`: find the registration marks, starting the search at `start`; the
+    /// marks are `span` apart (`docs/print-and-cut.md` §5).
+    MarkSearch { span: Point, start: Point },
 }
 
 impl Command {
@@ -157,10 +160,23 @@ fn parse_text(text: &str) -> Result<Command, ParseError> {
     match code {
         "FG" if args.is_empty() => Ok(Command::Firmware),
         "FG" => Err(bad("takes no arguments")),
+        "TB" if args.first() == Some(&123) => match args.as_slice() {
+            [123, h, w, top, left] if [h, w, top, left].iter().all(|n| **n >= 0) => {
+                Ok(Command::MarkSearch {
+                    span: Point { y: *h, x: *w },
+                    start: Point { y: *top, x: *left },
+                })
+            }
+            _ => Err(bad("TB123 takes height, width, top and left")),
+        },
         "FN" | "TB" | "\\" | "Z" | "L" | "FY" | "FU" | "H" | "SO" => {
             let valid = match code {
                 "FN" | "L" | "SO" => args == [0],
-                "TB" => args == [50, 0],
+                // Orientation, and the registration-mark settings print and cut sends.
+                "TB" => matches!(
+                    args.as_slice(),
+                    [50, 0] | [99] | [52, 2] | [51, 1..=2000] | [53, 1..=100] | [55, 1]
+                ),
                 "FY" => matches!(args.as_slice(), [0 | 1]),
                 "FU" => matches!(args.as_slice(), [1..=60000]),
                 "\\" | "Z" => args.len() == 2 && args.iter().all(|n| *n >= 0),

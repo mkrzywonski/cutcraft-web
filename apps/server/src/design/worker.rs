@@ -1114,6 +1114,13 @@ impl Worker {
         };
         if let Some(open) = &s.design {
             ui.sheet = json!(open.project.sheets.first());
+            // Print and cut: the marks found in the design, for the panel to show.
+            if ui.sheet.is_object() {
+                ui.sheet["registration"] = json!(
+                    cutcraft_path::registration::find_marks(&open.project.prepared)
+                        .map(|f| f.marks)
+                );
+            }
             if let Some(sheet) = open.project.sheets.first() {
                 ui.sheet["mat_profile"] = json!(sheet.mat_profile());
             }

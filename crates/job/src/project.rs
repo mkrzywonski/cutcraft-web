@@ -545,6 +545,10 @@ pub struct Sheet {
     /// The real mat, for showing the material on it; none uses the preset for `mat`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mat_profile: Option<MatProfile>,
+    /// Print and cut: the sheet is a printed page with registration marks. The cutter finds the
+    /// marks first and cuts where the design puts the lines on the page; no aids are cut.
+    #[serde(default)]
+    pub print_and_cut: bool,
 }
 
 impl Sheet {
@@ -665,6 +669,7 @@ impl Project {
             test_spot_mm: None,
             piece_at_mm: None,
             mat_profile: None,
+            print_and_cut: false,
         }];
         Self {
             schema_version: PROJECT_SCHEMA_VERSION,
@@ -891,6 +896,12 @@ impl Project {
     /// Turn a sheet's layering marks on or off.
     pub fn set_layering_marks(&mut self, sheet: &str, on: bool) -> Result<(), String> {
         self.sheet_mut(sheet)?.layering_marks = on;
+        self.revision += 1;
+        Ok(())
+    }
+
+    pub fn set_print_and_cut(&mut self, sheet: &str, on: bool) -> Result<(), String> {
+        self.sheet_mut(sheet)?.print_and_cut = on;
         self.revision += 1;
         Ok(())
     }

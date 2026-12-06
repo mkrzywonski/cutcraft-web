@@ -130,6 +130,7 @@ mod tests {
         let ctx = egui::Context::default();
         let motion = CutMotion {
             units_per_mm: 20.,
+            start_mm: None,
             passes: vec![
                 cutcraft_web_protocol::MotionPass {
                     bytes: [10, 20],

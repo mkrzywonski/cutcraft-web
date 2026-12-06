@@ -1,6 +1,7 @@
 # Print and cut: research and proposal
 
-Status: proposal, waiting for the developer's decisions (2026-12-06). Nothing here is built.
+Status (2026-12-06): the template (0.29.0) and cutting a printed sheet (0.30.0) are built; §7
+describes how. The mark search is untested on the real Cameo.
 
 **Update, 2026-12-06 (developer):**
 - The clean-room rule is relaxed for the cutter protocol: reading other projects' code to learn
@@ -181,3 +182,27 @@ where the top-left mark is**. CutCraft can get these from the design file itself
 - Cricut help: [Print Then Cut calibration](https://help.cricut.com/hc/en-us/articles/360009424974-Calibrating-your-machine-for-Print-Then-Cut), [how large can I Print Then Cut](https://help.cricut.com/hc/en-us/articles/360009429814-How-large-can-I-Print-Then-Cut), [Print Then Cut](https://help.cricut.com/hc/en-us/articles/360009387274), [sensor mark troubleshooting](https://help.cricut.com/hc/en-us/articles/360009426434)
 - Cricut blog: [Print Then Cut 101](https://cricut.com/blog/gb/cricut-print-then-cut-101/), [best results with Print Then Cut](https://cricut.com/blog/gb/?p=206443)
 - Protocol starting points (licences to check; no code to be copied): [py_silhouette docs](https://py-silhouette.readthedocs.io/), [Plottie (LGPL-3)](https://libraries.io/pypi/plottie), [Graphtec CE8000 GP-GL chapter](https://mygraphtec.jp/site_download/manual/ce8000/HTML_ENG/ce8000_eng/CE8000-151-11-01.html)
+
+## 7. Cutting a printed sheet (built in 0.30.0)
+
+- **Detection** (`cutcraft_path::registration::find_marks`): among the design's shapes, a filled
+  square about 5 mm, an "L" about 20 mm whose top lines up with the square to its right, and one
+  whose left lines up with it below. The square's top-left is the origin; the far edges of the
+  L marks give the span. Opening a design with marks turns **Print and cut** on (a sheet
+  setting, `sheet.set {print_and_cut}`, in Cutting aids).
+- **Plan:** the mark shapes are never cut; the cut stays at its page position (the page's
+  top-left at the start corner); no weeding box, weed lines or layering marks. Blocking issues:
+  `registration.not_found` (on, but no marks), `registration.changed_size` (resized, rotated or
+  mirrored) and `registration.outside_marks` (cut lines outside the marks). The plan carries the
+  marks as `registration`.
+- **Cutter:** the encoder makes the stream relative to the top-left mark. Before the stream, the
+  driver sends `TB99`, `TB52,2`, `TB51,400`, `TB53,10`, `TB55,1` and
+  `TB123,<span y>,<span x>,<mark y − 10 mm>,<mark x − 10 mm>` (device units), then waits up to
+  40 s for the answer. `"    0"` means found; anything else ends the job as *marks not found*,
+  with nothing cut. These commands are sent outside the stream validator, which still refuses
+  `FN` and `TB` inside a cut stream; `FN0` and `TB50` are not sent.
+- **Practice Cameo:** it accepts these commands, takes 8 s, and "finds" the marks exactly where it
+  was told to look, so the cut lands where the plan has it.
+- **Still to check on the real Cameo, with the developer present, a pen loaded:** that the
+  search succeeds on a printed sheet, the reply format, that the cut lines up with the print,
+  and how far off it is.

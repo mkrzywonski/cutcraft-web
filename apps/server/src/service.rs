@@ -720,6 +720,7 @@ impl Service {
         })?;
         let motion = cutcraft_web_protocol::CutMotion {
             units_per_mm: CAMEO_1.units_per_mm,
+            start_mm: plan.registration.map(|m| m.origin_mm),
             passes: encoded
                 .passes
                 .into_iter()
@@ -1341,23 +1342,31 @@ pub fn setup_steps(plan: &CutPlan) -> Vec<String> {
         cutcraft_job::Mat::Roll => "roll",
     };
     let mut steps = Vec::new();
-    match (plan.piece_mm, plan.bounds_mm) {
-        (Some([w, h]), _) => steps.push(format!(
-            "Put your {} × {} piece of {}, {side}, in the top-left corner of the {mat}.",
-            inches(w),
-            inches(h),
-            material.name
-        )),
-        (None, Some([x0, y0, x1, y1])) => steps.push(format!(
-            "Put {}, {side}, on the {mat}, covering at least {} × {} from the top-left corner \
+    if let Some(marks) = &plan.registration {
+        steps.push(format!(
+            "Put the printed {} × {} sheet, printed side up, square against the top-left corner of the {mat}, the edge with the black square going in first. The cutter finds the registration marks before it cuts.",
+            inches(marks.page_mm[0]),
+            inches(marks.page_mm[1])
+        ));
+    } else {
+        match (plan.piece_mm, plan.bounds_mm) {
+            (Some([w, h]), _) => steps.push(format!(
+                "Put your {} × {} piece of {}, {side}, in the top-left corner of the {mat}.",
+                inches(w),
+                inches(h),
+                material.name
+            )),
+            (None, Some([x0, y0, x1, y1])) => steps.push(format!(
+                "Put {}, {side}, on the {mat}, covering at least {} × {} from the top-left corner \
              (the cut sits {} from the left, {} from the top).",
-            material.name,
-            inches(x1),
-            inches(y1),
-            inches(x0),
-            inches(y0)
-        )),
-        (None, None) => steps.push(format!("Put {}, {side}, on the {mat}.", material.name)),
+                material.name,
+                inches(x1),
+                inches(y1),
+                inches(x0),
+                inches(y0)
+            )),
+            (None, None) => steps.push(format!("Put {}, {side}, on the {mat}.", material.name)),
+        }
     }
     steps.push(format!("Set the blade to {}.", material.blade));
     if !material.notes.trim().is_empty() {

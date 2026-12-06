@@ -642,14 +642,49 @@ impl Desktop {
                 }
             }
             "Cutting aids" => {
+                let mut print = sheet["print_and_cut"] == true;
+                if ui
+                    .checkbox(&mut print, "Print and cut (registration marks)")
+                    .on_hover_text("Cut out a printed sheet: the cutter finds the registration marks printed on it, then cuts where the design puts the cut lines.")
+                    .changed()
+                {
+                    self.command("sheet.set", json!({"print_and_cut": print}));
+                }
+                if print {
+                    let span = &sheet["registration"]["span_mm"];
+                    if span.is_null() {
+                        ui.colored_label(
+                            ui.visuals().warn_fg_color,
+                            "No registration marks found in this design.",
+                        );
+                    } else {
+                        let inches = self.remote.snapshot.ui.units == "inches";
+                        let show = |mm: f64| {
+                            if inches {
+                                format!("{:.2} in", mm / 25.4)
+                            } else {
+                                format!("{mm:.1} mm")
+                            }
+                        };
+                        ui.weak(format!(
+                            "Marks found, {} × {} apart. Put the printed sheet at the mat's top-left corner. The cutter finds the marks before it cuts.",
+                            show(number(&span[0])),
+                            show(number(&span[1]))
+                        ));
+                    }
+                }
                 for (key, label) in [
                     ("weeding_box", "Weeding box"),
                     ("weed_lines", "Weed lines"),
                     ("weed_inverted", "Invert (stencil)"),
                     ("layering_marks", "Layering marks"),
                 ] {
-                    let mut value = sheet[key] == true;
-                    if ui.checkbox(&mut value, label).changed() {
+                    let mut value = sheet[key] == true && !print;
+                    if ui
+                        .add_enabled(!print, egui::Checkbox::new(&mut value, label))
+                        .on_disabled_hover_text("Print and cut cuts no aids.")
+                        .changed()
+                    {
                         self.command("sheet.set", json!({key:value}));
                     }
                 }
