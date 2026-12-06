@@ -220,3 +220,8 @@ where the top-left mark is**. CutCraft can get these from the design file itself
   - A sheet printed with "Fit to page" (about 91 %) still has its marks found, but the cut lands
     progressively off the artwork. The loading step, the not-found message and the manual say to
     print at Actual size.
+  - The cutter reports nothing about where it found the marks: after a successful search `FQ5`
+    answers `1`, `?` answers `0,0` and `G` answers `0,0,0`, the same as before it. A wrong print
+    scale can't be detected or corrected from the cutter. The developer decided (2026-12-06)
+    not to add a printed scale bar, a scale-check test cut or a "printed at %" setting; the
+    Actual-size instruction is enough.
