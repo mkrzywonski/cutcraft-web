@@ -2,6 +2,13 @@
 
 Status: proposal, waiting for the developer's decisions (2026-12-06). Nothing here is built.
 
+**Update, 2026-12-06 (developer):**
+- The clean-room rule is relaxed for the cutter protocol: reading other projects' code to learn
+  how the cutter works is fine.
+- The artwork and its marks are printed from the design program (Illustrator or VectorCraft) on an
+  inkjet or laser printer, not by CutCraft. CutCraft only cuts the printed sheet. §5 replaces §2's
+  "Print sheet…" idea.
+
 The developer, 2026-12-06: registration marks are also how a Cameo cuts out **printed** material,
 such as stickers. CutCraft was designed only for vinyl and heat-transfer cutting, so this use was
 missed. **Layering marks stay exactly as they are**; print and cut is a separate feature.
@@ -112,6 +119,40 @@ Plottie is LGPL-3. The licence of py_silhouette was not confirmed. Possible clea
 
 Any motion test (the sensor search moves the head and the mat) follows the hardware rule: the
 developer present and confirming, Practice Cameo first.
+
+## 5. Findings from inkscape-silhouette (GPL-2, read only, nothing copied)
+
+**The mark pattern is a standard: Silhouette's "Cameo/Portrait" type**, the type Silhouette Studio
+calls Type 1. On a page:
+
+- **top-left:** a filled black square, 5 × 5 mm;
+- **top-right and bottom-left:** right-angle "L" marks, each arm 20 mm long and about 0.3–0.5 mm
+  thick, with the corner pointing outward;
+- the original Cameo uses **three marks**. Only the Cameo 5 Alpha adds a fourth L at the
+  bottom-right;
+- the usual placement is 10 mm in from the page's left and top. The marks span the page minus the
+  same inset on the other sides; on A4 that is 190 × 277 mm between marks;
+- keep artwork out of a 20 mm area around each mark.
+
+**What the cutter is told** (GP-GL, distances in 1/20 mm):
+
+| Command | Meaning |
+|---|---|
+| `TB99` | Use registration marks |
+| `TB52,2` | Mark type: Cameo/Portrait (0 = original SD) |
+| `TB51,400` | L arm length (400 = 20 mm) |
+| `TB53,10` | Mark thickness (10 = 0.5 mm) |
+| `TB55,1` | Not yet understood |
+| `TB123,h,w,top,left` | **Search automatically**: the distances between the marks and roughly where the top-left mark is (they start the search 10 mm before it) |
+| `TB23,h,w` | Manual alignment instead of a search |
+| reply `"    0"` + ETX | Marks found. Anything else, or no reply within about 20 s, means not found |
+| `TB71` | Reads the stored offset between the sensor and the blade |
+
+After a successful search, the cutter's origin is the top-left mark. Cut coordinates are then
+measured from the mark, so the software subtracts the mark's position on the page.
+
+So the cutter needs to know only **the mark type, the distances between the marks and roughly
+where the top-left mark is**. CutCraft can get these from the design file itself.
 
 ## 4. Decisions for the developer
 

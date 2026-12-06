@@ -12,8 +12,9 @@
 - Coordinate writers as `docs/development.md` §2 says: `~/cutcraft-web` is the integration tree on
   `main`; work happens on `<who>/<topic>` branches in `~/cutcraft-web-worktrees/<who>-<topic>`, one
   writer each.
-- Clean room: never copy code from GPL/AGPL projects, including inkscape-silhouette, OctoPrint
-  and OctoPi. Running GPL programs (Samba, for example) is fine; copying their code is not.
+- Don't copy code from GPL/AGPL projects (inkscape-silhouette, OctoPrint, OctoPi and others)
+  into this repository. Reading them to learn how the cutter's protocol works is fine (developer,
+  2026-12-06). Running GPL programs (Samba, for example) is fine.
 - Private design files, their names, extracted assets and anything generated from them stay
   local and are never committed, even in logs, docs, screenshots or test snapshots. Locate the
   archive through `CUTCRAFT_CORPUS_DIR`; outputs go in the gitignored `local/`. Tests use
