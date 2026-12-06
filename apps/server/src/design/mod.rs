@@ -1945,6 +1945,38 @@ pub(crate) async fn original_design(
 }
 
 #[derive(serde::Deserialize)]
+pub struct TemplateQuery {
+    width_mm: f64,
+    height_mm: f64,
+}
+/// A blank print-and-cut page with registration marks (the `registration.template` command).
+/// Needs no open design.
+pub async fn registration_template(
+    axum::Extension(caller): axum::Extension<Caller>,
+    headers: HeaderMap,
+    uri: Uri,
+    Query(q): Query<TemplateQuery>,
+) -> Result<Response, ApiError> {
+    who(&caller, &headers, &uri)?;
+    let value = cutcraft_control::registration_template(
+        serde_json::json!({"width_mm": q.width_mm, "height_mm": q.height_mm}),
+    )
+    .map_err(|message| ApiError::new(422, "invalid-params", message))?;
+    let text = |key: &str| value[key].as_str().unwrap_or_default().to_owned();
+    Ok((
+        [
+            (header::CONTENT_TYPE, text("mime_type")),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{}\"", text("filename")),
+            ),
+            (header::CACHE_CONTROL, "no-store".into()),
+        ],
+        text("content"),
+    )
+        .into_response())
+}
+#[derive(serde::Deserialize)]
 pub struct DownloadQuery {
     kind: String,
 }

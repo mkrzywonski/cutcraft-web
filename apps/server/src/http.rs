@@ -458,6 +458,10 @@ pub fn router(app: App) -> Router {
         .route("/api/v1/design/update", post(crate::design::update))
         .route("/api/v1/design/download", get(crate::design::download))
         .route(
+            "/api/v1/registration-template",
+            get(crate::design::registration_template),
+        )
+        .route(
             "/api/v1/design/upload",
             post(crate::design::upload)
                 .layer(axum::extract::DefaultBodyLimit::max(

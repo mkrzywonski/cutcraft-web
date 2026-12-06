@@ -17,6 +17,7 @@ Claude builds M5 on `claude/m5` (developer, 2026-12-01). It starts from the fina
   - Tapping a field opens the iOS keyboard.
 - **0.26.1:** the window-size rule (#215). `/` always opens the workspace.
 - **0.27.1:** a sideways phone's Cut Preview gets about twice the height; the 360 px top bar fits; the Preview key is drawn.
+- **0.29.0:** print-and-cut template download (File menu and MCP `registration_template`) (developer, 2026-12-06).
 - **0.28.5:** the File menu in two labelled sections, Library and This device, with names that say where (developer, 2026-12-03).
 - **0.28.4:** the rotate handle turns the design live with its angle shown; Rotation and Turn 90° are under Artwork size and keep the centre (developer, 2026-12-03).
 - **0.28.3:** the phone cut screen is one view (mat on top, steps under or beside); the Preview key wraps (developer, 2026-12-03).
@@ -77,7 +78,16 @@ Done in 0.27.0: every item below is in egui, in both arrangements, and `/station
    - drag on the mat, pinch and pan for inspection;
    - row inspection without hover;
    - the desktop arrangement on iPad.
-7. **Parity and acceptance:**
+7. **Print and cut** (developer, 2026-12-06: inside M5; design in `docs/print-and-cut.md`):
+   - ~~template download for a standard or custom sheet size~~ (0.29.0);
+   - **early test on the real Cameo**, with the developer present: print a template and make the
+     Cameo search for its marks (`TB123`), to confirm the commands on this machine;
+   - recognise the marks in an opened design: never cut them; read the page and mark positions;
+   - the Cut screen for a printed sheet: load it at the mat's top-left, search for the marks, then
+     cut relative to them, with a clear message when they aren't found;
+   - the Practice Cameo simulates the search, including a small skew;
+   - cut lines come from the existing colour or layer choice; nothing is cut when there are none.
+8. **Parity and acceptance:**
    - every user-facing registry command is reachable from both arrangements (spec §9.3 parity test);
    - mobile-design MP01–MP14 in Chromium;
    - Safari/iOS and real-device checks with the developer.

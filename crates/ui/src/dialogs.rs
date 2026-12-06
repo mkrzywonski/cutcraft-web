@@ -124,6 +124,7 @@ if self.button(ui,"Cancel",true){done=true;}});},
                             if self.button(ui,"Apply trace and preview",!self.remote.pending){self.command("prepare.decide",json!({"decision":d.value}));}
                         },
                         "material-save"=>{string_field(ui,"Material name",&mut d.value["name"]);if self.button(ui,"Save material",!self.remote.pending){self.command("materials.save_current",json!({"name":d.value["name"]}));}},
+                        "template"=>{done=self.template_dialog(ui,&mut d);},
                         "close"=>{ui.label("Close this design? Unsaved work is kept as a session draft when replaced; save a library copy to keep it permanently.");ui.horizontal(|ui|{if self.button(ui,"Save first",true){self.close_after_save=true;self.save(false);done=true;}
 if self.button(ui,"Close design",!self.remote.pending){self.command("design.close",json!({}));done=true;}
 if self.button(ui,"Cancel",true){done=true;}});},
@@ -561,6 +562,88 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                 );
             }
         });
+    }
+    /// Print-and-cut template: choose or type the sheet size, then download a page with the
+    /// registration marks (`registration.template`). Returns true when the dialog is finished.
+    fn template_dialog(&mut self, ui: &mut Ui, d: &mut Dialog) -> bool {
+        use cutcraft_web_protocol::PRINT_PAGE_SIZES;
+        let inches = self.remote.snapshot.ui.units == "inches";
+        let show = |mm: f64| {
+            if inches {
+                format!("{:.2}", mm / 25.4)
+            } else {
+                format!("{mm:.1}")
+            }
+        };
+        ui.label("A blank page with registration marks for your Cameo. Place your artwork on it in your design program, print it at 100 % (Actual size), then open the design here and cut the printed sheet.");
+        ui.add_space(6.);
+        let custom = PRINT_PAGE_SIZES.len();
+        let mut choice = d.value["choice"]
+            .as_u64()
+            .map_or(0, |c| c as usize)
+            .min(custom);
+        let before = choice;
+        let r = egui::ComboBox::from_label("Sheet size")
+            .selected_text(
+                PRINT_PAGE_SIZES
+                    .get(choice)
+                    .map_or("Custom size", |(label, _)| label),
+            )
+            .show_ui(ui, |ui| {
+                for (i, (label, _)) in PRINT_PAGE_SIZES.iter().enumerate() {
+                    ui.selectable_value(&mut choice, i, *label);
+                }
+                ui.selectable_value(&mut choice, custom, "Custom size");
+            });
+        self.record("Sheet size", &r.response);
+        if choice != before || d.value["width"].is_null() {
+            if let Some((_, [w, h])) = PRINT_PAGE_SIZES.get(choice) {
+                d.value["width"] = json!(show(*w));
+                d.value["height"] = json!(show(*h));
+            }
+            d.value["choice"] = json!(choice);
+        }
+        let mut size = [None, None];
+        for (i, (key, label)) in [("width", "Width"), ("height", "Height")]
+            .into_iter()
+            .enumerate()
+        {
+            ui.horizontal(|ui| {
+                ui.label(label);
+                let mut value = text(&d.value[key]).to_owned();
+                let r = ui.add_enabled(
+                    choice == custom,
+                    egui::TextEdit::singleline(&mut value).desired_width(90.),
+                );
+                crate::editable(ui, &r);
+                self.record(&format!("Sheet {key}"), &r);
+                ui.label(if inches { "in" } else { "mm" });
+                d.value[key] = json!(value);
+                size[i] = crate::panels::parse_length(&value, inches).filter(|v| *v > 0.);
+            });
+        }
+        ui.weak("The sheet's top edge goes into the cutter first. Width is across the cutter, up to 12 in.");
+        let mut done = false;
+        ui.horizontal(|ui| {
+            if self.button(
+                ui,
+                "Download template",
+                size.iter().all(Option::is_some) && !self.remote.pending,
+            ) && let [Some(w), Some(h)] = size
+            {
+                self.send(
+                    "registration-template",
+                    json!({"width_mm": w, "height_mm": h}),
+                );
+            }
+            if self.button(ui, "Close", true) {
+                done = true;
+            }
+        });
+        if size.iter().any(Option::is_none) {
+            ui.label("Enter the sheet's width and height.");
+        }
+        done
     }
 }
 fn string_field(ui: &mut Ui, label: &str, v: &mut Value) {

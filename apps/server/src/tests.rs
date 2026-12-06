@@ -4116,3 +4116,67 @@ async fn installed_fonts_stay_listable_and_removable_without_a_working_parser() 
     let (_, archive) = send(&h.app, get("/api/v1/fonts/installed", "cutcraft.local")).await;
     assert_eq!(archive["installed"], json!([]));
 }
+
+#[tokio::test]
+async fn the_print_and_cut_template_downloads_without_a_design_and_through_mcp() {
+    let h = harness();
+    let response = send_raw(
+        &h.app,
+        design(
+            "GET",
+            "/api/v1/registration-template?width_mm=215.9&height_mm=279.4",
+            Body::empty(),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/svg+xml");
+    assert_eq!(
+        response.headers()[header::CONTENT_DISPOSITION],
+        "attachment; filename=\"print-and-cut-215.9x279.4mm.svg\""
+    );
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let svg = std::str::from_utf8(&bytes).unwrap();
+    assert!(svg.contains("mark-top-left") && svg.contains(r#"width="215.9mm""#));
+
+    let response = send_raw(
+        &h.app,
+        design(
+            "GET",
+            "/api/v1/registration-template?width_mm=40&height_mm=279.4",
+            Body::empty(),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+    let caller = crate::http::Caller {
+        actor: cutcraft_web_core::cutter::Actor {
+            principal: "household".into(),
+            user: None,
+            client: "template-test".into(),
+        },
+        identity: crate::users::Identity::Open,
+        session: None,
+        key: None,
+    };
+    let tools = crate::mcp::Tools::new(h.app.clone());
+    let value = tools
+        .invoke(
+            "registration_template",
+            json!({"width_mm":210,"height_mm":297}),
+            caller.clone(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(value["marks"]["span_mm"], json!([190.0, 277.0]));
+    assert!(value["content"].as_str().unwrap().starts_with("<?xml"));
+    assert!(
+        tools
+            .invoke("registration_template", json!({"width_mm":210}), caller)
+            .await
+            .is_err()
+    );
+}

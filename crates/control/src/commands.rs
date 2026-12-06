@@ -279,6 +279,32 @@ struct PieceParams {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct TemplateParams {
+    /// The printed sheet's width in mm: the edge across the cutter.
+    pub width_mm: f64,
+    /// The printed sheet's height in mm: its top edge goes into the cutter first.
+    pub height_mm: f64,
+}
+
+/// A blank print-and-cut page with registration marks, for the end user to place artwork on and
+/// print from their design program. Needs no open design (`docs/print-and-cut.md`).
+pub fn registration_template(params: Value) -> Result<Value, String> {
+    let p: TemplateParams = serde_json::from_value(params).map_err(|e| e.to_string())?;
+    let marks = cutcraft_path::registration::Marks::for_page([p.width_mm, p.height_mm])?;
+    let name = |v: f64| {
+        let s = format!("{v:.1}");
+        s.trim_end_matches(".0").to_owned()
+    };
+    Ok(json!({
+        "filename": format!("print-and-cut-{}x{}mm.svg", name(p.width_mm), name(p.height_mm)),
+        "mime_type": "image/svg+xml",
+        "content": marks.template_svg(),
+        "marks": marks,
+    }))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct TestSpotParams {
     /// The test cut's left edge on the mat, in mm. Give x and y, or neither to place it
     /// automatically again.
@@ -864,6 +890,16 @@ fn registry() -> Vec<Spec> {
             Design,
             NoParams,
             "Plan the sheet: plan id, validity, bounds, size, cut and travel length, estimate, cut counts and diagnostics. Nothing is sent to a cutter."
+        ),
+        spec!(
+            "registration.template",
+            "Print-and-cut template…",
+            Some("File"),
+            None,
+            Read,
+            Nothing,
+            TemplateParams,
+            "A blank page of the given size with registration marks for a Silhouette Cameo, as SVG text. Place artwork on it in a design program, print it at 100 %, then open the design here and cut the printed sheet. Needs no open design; nothing is sent to a cutter."
         ),
         spec!(
             "design.original",
@@ -1642,6 +1678,12 @@ impl Controller {
             "app.status" => {
                 decode::<NoParams>(params)?;
                 action(Action::Status)
+            }
+            "registration.template" => {
+                decode::<TemplateParams>(params.clone())?;
+                registration_template(params)
+                    .map(ActionOutput::json)
+                    .map_err(|e| CommandError::new("invalid-params", e))
             }
             "design.open" => {
                 let p: OpenParams = decode(params)?;
@@ -3875,6 +3917,16 @@ pub(crate) fn result_schema(id: &str) -> Value {
             ),
             ("compensation", S, "Blade compensation in use."),
             ("diagnostics", A, "Plan findings with stable codes."),
+        ]),
+        "registration.template" => fields(&[
+            ("filename", S, "Suggested download name."),
+            ("mime_type", S, "image/svg+xml."),
+            ("content", S, "The template page as SVG text."),
+            (
+                "marks",
+                O,
+                "page_mm, origin_mm (the top-left mark from the page corner) and span_mm (between the marks).",
+            ),
         ]),
         "design.original" => fields(&[
             (

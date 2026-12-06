@@ -4,6 +4,7 @@
 
 mod preview;
 mod raster;
+pub mod registration;
 
 pub use preview::preview_svg;
 pub use raster::{RasterOptions, RasterPreview, RasterView, assembly_png, preview_png};

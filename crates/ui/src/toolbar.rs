@@ -35,6 +35,10 @@ impl Desktop {
                     self.send("upload", json!({"update":true}));
                     ui.close();
                 }
+                if self.menu_item(ui, "Print-and-cut template…", true) {
+                    self.open_dialog("template", "Print-and-cut template");
+                    ui.close();
+                }
                 let download = ui.menu_button("Download", |ui| {
                     for (kind, label) in [
                         ("project", "Project (.cutcraft)"),

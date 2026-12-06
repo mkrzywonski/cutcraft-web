@@ -615,3 +615,14 @@ mod font_wire_tests {
         }
     }
 }
+
+/// Common printable sheet sizes for a print-and-cut template, `(label, [width, height] mm)`.
+/// Any other size can be typed (`docs/print-and-cut.md`).
+pub const PRINT_PAGE_SIZES: &[(&str, [f64; 2])] = &[
+    ("Letter (8.5 × 11 in)", [215.9, 279.4]),
+    ("A4 (210 × 297 mm)", [210.0, 297.0]),
+    ("Legal (8.5 × 14 in)", [215.9, 355.6]),
+    ("Half letter (5.5 × 8.5 in)", [139.7, 215.9]),
+    ("A5 (148 × 210 mm)", [148.0, 210.0]),
+    ("12 × 12 in", [304.8, 304.8]),
+];

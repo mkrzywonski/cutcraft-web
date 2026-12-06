@@ -4,6 +4,10 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.29.0 — 2026-12-06
+
+- Start of print and cut, for cutting out printed stickers and printable vinyl. **File > Print-and-cut template…** downloads a blank page, in a standard or custom sheet size, with the registration marks a Silhouette Cameo reads: a filled square at the top-left and corner marks at the top-right and bottom-left. It has Artwork and Cut lines layers, plus a hidden guide showing where artwork must not go. AI tools get the same page with `registration_template`. Reading the marks and cutting the printed sheet come next.
+
 ## 0.28.5 — 2026-12-03
 
 - The File menu says where each item works. **Library**: Library…, Save to Library, Save to Library As…, Recent designs…. **This device**: Open file…, Replace artwork from file… (was Update from Design…) and a Download submenu holding the project, the original design and what Export used to offer. The toolbar's Open and Save buttons use the same names, and a save reports where it went, for example “Saved “Card” to Library › Cards.”

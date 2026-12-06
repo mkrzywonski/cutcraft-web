@@ -7,7 +7,7 @@ mod history;
 mod settings;
 pub use commands::{
     Authority, BatchOutcome, BatchStep, CommandError, CommandInfo, CommandOutput, Origin, Roots,
-    StepOutcome, automation_allowed, rows,
+    StepOutcome, automation_allowed, registration_template, rows,
 };
 pub use cutcraft_device::gpgl;
 pub use cutcraft_import::SourceView;

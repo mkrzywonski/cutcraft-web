@@ -66,6 +66,24 @@ On the cut or test screen, the corresponding toolbar button becomes Exit. Exit c
 
 The Simulated Cameo is for practice and development. Its scenarios deliberately imitate faults; they do not describe settings to use on a physical cutter.
 
+## Cut out printed stickers (print and cut)
+
+To cut around artwork printed on sticker paper or printable vinyl, the Cameo reads registration
+marks printed on the sheet.
+
+1. Choose **File > Print-and-cut template…**, pick the sheet size (or type a custom size) and
+   download the template. It is a blank page with three registration marks: a filled square at
+   the top-left and corner marks at the top-right and bottom-left.
+2. Open the template in your design program (VectorCraft, Illustrator or Inkscape). Put the
+   artwork on the **Artwork** layer and the cut lines on the **Cut lines** layer. Keep artwork
+   inside the marks and away from them: the hidden **Keep clear** layer shows where. Don't move
+   or resize the marks.
+3. Hide the Cut lines layer and print the page at **100 % (Actual size)**, marks included.
+   Matte paper reads most reliably.
+4. Open the same design in CutCraft and choose the cut-line colour or layer under What to cut.
+
+Reading the marks and cutting the printed sheet are still being built. See `docs/print-and-cut.md`.
+
 ## Save and recover work
 
 File > Save to Library asks for a name and library folder the first time. Later saves update that project. Save to Library As creates a new library project. If someone else has saved a newer revision, your edits remain available: choose Save As to preserve them separately, or Reload to use the saved version.

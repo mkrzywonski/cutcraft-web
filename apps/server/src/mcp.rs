@@ -75,6 +75,15 @@ const TOOLS: &[ToolSpec] = &[
         required: &["screen", "incarnation", "revision", "key"],
     },
     ToolSpec {
+        name: "registration_template",
+        title: "Print-and-cut template",
+        description: "A blank page of the given size with registration marks for a Silhouette Cameo, as SVG text, with where the marks are. Place artwork on it in a design program, print it at 100 %, then open the design and cut the printed sheet. Needs no open design; the shared registration.template command; nothing is sent to a cutter.",
+        read_only: true,
+        destructive: false,
+        properties: || json!({"width_mm":{"type":"number","description":"Sheet width in mm, the edge across the cutter."},"height_mm":{"type":"number","description":"Sheet height in mm; its top edge goes in first."}}),
+        required: &["width_mm", "height_mm"],
+    },
+    ToolSpec {
         name: "design_original",
         title: "Download the original design",
         description: "The unchanged source bytes of your current design session, base64 with a safe filename. Works before Make cut-ready is resolved, and reads the opened snapshot even if its file changed. The shared design.original command; no project edit or cutter motion.",
@@ -509,6 +518,13 @@ impl Tools {
                     Err(ApiError::new(409, &code, message))
                 }
             };
+        }
+        if name == "registration_template" {
+            caller
+                .principal()
+                .ok_or_else(|| ApiError::new(401, "login", "Log in first."))?;
+            return cutcraft_control::registration_template(args)
+                .map_err(|message| ApiError::new(422, "invalid-params", message));
         }
         if matches!(
             name,
