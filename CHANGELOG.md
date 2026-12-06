@@ -4,6 +4,11 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.30.2 — 2026-12-06
+
+- Print and cut works on the original Cameo: the mark search now starts 5 mm before the black square. Starting at the page corner made the Cameo give up at once ("didn't find the registration marks"). A pen test on a printed sheet lines up with the print.
+- The loading step, the marks-not-found message and the manual say to print at Actual size (100 %). A sheet shrunk to fit the page still has its marks found, but the cuts land off the artwork.
+
 ## 0.30.1 — 2026-12-06
 
 - Print and cut unticks Mirrored when it is turned on (including when a design with marks is opened) and when a material is picked while it is on. A printed sheet is always cut face up.

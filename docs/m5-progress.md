@@ -19,6 +19,7 @@ Claude builds M5 on `claude/m5` (developer, 2026-12-01). It starts from the fina
 - **0.27.1:** a sideways phone's Cut Preview gets about twice the height; the 360 px top bar fits; the Preview key is drawn.
 - **0.30.0:** print and cut: Print and cut setting (on when marks are found), issues, mark search before the cut, Practice Cameo simulation (developer, 2026-12-06). Untested on the real Cameo.
 - **0.30.1:** print and cut unticks Mirrored (the household vinyl preset mirrors, which blocked the first real cut); separate resized/rotated/mirrored issues.
+- **0.30.2:** the mark search starts 5 mm before the square (0,0 is refused by the original Cameo); a pen test on the real Cameo lines up with the print (developer, 2026-12-06). Print at Actual size.
 - **0.29.2:** Info is filtered the same way (developer, 2026-12-06).
 - **0.29.1:** questions and problems about unticked rows are set aside; the template no longer asks for a style review (developer, 2026-12-06).
 - **0.29.0:** print-and-cut template download (File menu and MCP `registration_template`) (developer, 2026-12-06).
@@ -84,16 +85,12 @@ Done in 0.27.0: every item below is in egui, in both arrangements, and `/station
    - the desktop arrangement on iPad.
 7. **Print and cut** (developer, 2026-12-06: inside M5; design in `docs/print-and-cut.md`):
    - ~~template download for a standard or custom sheet size~~ (0.29.0);
-   - **early test on the real Cameo**, with the developer present: print a template and make the
-     Cameo search for its marks (`TB123`), to confirm the commands on this machine;
-   - recognise the marks in an opened design: never cut them; read the page and mark positions;
-   - the Cut screen for a printed sheet: load it at the mat's top-left, search for the marks, then
-     cut relative to them, with a clear message when they aren't found;
    - the Practice Cameo simulates the search, including a small skew;
    - cut lines come from the existing colour or layer choice; nothing is cut when there are none.
    - ~~questions, problems and Info notes about rows that aren't cut are set aside~~ (0.29.1, 0.29.2);
    - ~~a printed sheet isn't vinyl; mark recognition; mark search; Practice Cameo~~ (0.30.0);
-   - **real-Cameo test** of the mark search, the developer present, a pen loaded;
+   - ~~real-Cameo pen test of the mark search~~ (0.30.2: lines up with the print);
+   - a blade test on sticker paper (force and depth for printable vinyl or sticker paper);
    - in Print and cut, the design can still be dragged on the preview; the cut ignores it. Hide
      the handles;
    - **layer names:** What to cut by Layer shows the template's layers as `source/1`, `source/2`,

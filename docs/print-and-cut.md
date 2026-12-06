@@ -1,7 +1,8 @@
 # Print and cut: research and proposal
 
 Status (2026-12-06): the template (0.29.0) and cutting a printed sheet (0.30.0) are built; §7
-describes how. The mark search is untested on the real Cameo.
+describes how. Since 0.30.2 a pen test on the real original Cameo (firmware V1.20) lines up with
+the print (§7, hardware results).
 
 **Update, 2026-12-06 (developer):**
 - The clean-room rule is relaxed for the cutter protocol: reading other projects' code to learn
@@ -153,7 +154,7 @@ calls Type 1. On a page:
 | `TB51,400` | L arm length (400 = 20 mm) |
 | `TB53,10` | Mark thickness (10 = 0.5 mm) |
 | `TB55,1` | Not yet understood |
-| `TB123,h,w,top,left` | **Search automatically**: the distances between the marks and roughly where the top-left mark is (they start the search 10 mm before it) |
+| `TB123,h,w,top,left` | **Search automatically**: the distances between the marks and roughly where the top-left mark is (inkscape-silhouette starts 10 mm before it; on the original Cameo a start at 0,0 is refused, so CutCraft starts 5 mm before) |
 | `TB23,h,w` | Manual alignment instead of a search |
 | reply `"    0"` + ETX | Marks found. Anything else, or no reply within about 20 s, means not found |
 | `TB71` | Reads the stored offset between the sensor and the blade |
@@ -199,12 +200,23 @@ where the top-left mark is**. CutCraft can get these from the design file itself
   marks as `registration`.
 - **Cutter:** the encoder makes the stream relative to the top-left mark. Before the stream, the
   driver sends `TB99`, `TB52,2`, `TB51,400`, `TB53,10`, `TB55,1` and
-  `TB123,<span y>,<span x>,<mark y − 10 mm>,<mark x − 10 mm>` (device units), then waits up to
+  `TB123,<span y>,<span x>,<mark y − 5 mm>,<mark x − 5 mm>` (device units), then waits up to
   40 s for the answer. `"    0"` means found; anything else ends the job as *marks not found*,
   with nothing cut. These commands are sent outside the stream validator, which still refuses
   `FN` and `TB` inside a cut stream; `FN0` and `TB50` are not sent.
 - **Practice Cameo:** it accepts these commands, takes 8 s, and "finds" the marks exactly where it
-  was told to look, so the cut lands where the plan has it.
-- **Still to check on the real Cameo, with the developer present, a pen loaded:** that the
-  search succeeds on a printed sheet, the reply format, that the cut lines up with the print,
-  and how far off it is.
+  was told to look, so the cut lands where the plan has it. Like the real one, it answers `-1`
+  at once to a search starting at 0,0.
+- **Hardware results (original Cameo, firmware `CAMEO V1.20`, pen, developer present,
+  2026-12-06):**
+  - `TB123,…,0,0` (10 mm before marks 10 mm in) is refused within 0.8 s with `"   -1"`: the mat
+    moves slightly, the head stays parked, nothing is scanned. Adding `ESC EOT`, `FN0`,
+    `TB50,0` and `FE0,0` first changes nothing.
+  - `TB123,5188,3918,100,100` (5 mm before) scans the three marks and answers `"    0"` after
+    about 16 s. `FN0`/`TB50` are not needed.
+  - After the search the cutter's origin is the square's top-left corner: the stream shifted by
+    the mark's page position draws exactly on the printed circles.
+  - `TB71` (sensor offset) answers `0,0`.
+  - A sheet printed with "Fit to page" (about 91 %) still has its marks found, but the cut lands
+    progressively off the artwork. The loading step, the not-found message and the manual say to
+    print at Actual size.

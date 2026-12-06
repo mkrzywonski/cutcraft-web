@@ -411,8 +411,12 @@ impl Machine {
             Step::MarkSearch { start } => {
                 // The simulated sheet is printed true and laid square: the marks are where the
                 // search was told to look, its margin in. Nothing loaded: nothing to find.
-                if self.media.is_some() {
-                    let margin = (10.0 * self.profile.units_per_mm).round() as i32;
+                if start.x <= 0 || start.y <= 0 {
+                    // The original Cameo refuses a search that starts at 0,0 (hardware probe,
+                    // 2026-12-06): it answers at once and moves nothing.
+                    self.replies.extend(b"   -1");
+                } else if self.media.is_some() {
+                    let margin = (5.0 * self.profile.units_per_mm).round() as i32;
                     self.origin = Point {
                         y: start.y + margin,
                         x: start.x + margin,

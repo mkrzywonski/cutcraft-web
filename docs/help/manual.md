@@ -80,7 +80,9 @@ marks printed on the sheet.
    inside the marks and away from them: the hidden **Keep clear** layer shows where. Don't move
    or resize the marks.
 3. Hide the Cut lines layer and print the page at **100 % (Actual size)**, marks included.
-   Matte paper reads most reliably.
+   Not "Fit to page" or "Shrink to printable area": a shrunk print still has marks the cutter
+   finds, but the cuts land off the artwork. On the print the black square is 5 mm and 10 mm
+   from the top and left edges. Matte paper reads most reliably.
 4. Open the same design in CutCraft. It finds the registration marks and turns on **Print and
    cut** under Cutting aids. Under What to cut, choose Layer and tick only the cut-line layer.
    Questions about the artwork are set aside, because the artwork isn't being cut.

@@ -1344,7 +1344,7 @@ pub fn setup_steps(plan: &CutPlan) -> Vec<String> {
     let mut steps = Vec::new();
     if let Some(marks) = &plan.registration {
         steps.push(format!(
-            "Put the printed {} × {} sheet, printed side up, square against the top-left corner of the {mat}, the edge with the black square going in first. The cutter finds the registration marks before it cuts.",
+            "Put the printed {} × {} sheet, printed side up, square against the top-left corner of the {mat}, the edge with the black square going in first. The sheet must be printed at Actual size (100 %), not Fit to page. The cutter finds the registration marks before it cuts.",
             inches(marks.page_mm[0]),
             inches(marks.page_mm[1])
         ));

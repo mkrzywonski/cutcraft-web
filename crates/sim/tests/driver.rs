@@ -95,7 +95,7 @@ fn print_and_cut_finds_the_marks_first_and_cuts_from_the_top_left_mark() {
     assert_eq!(search.origin, [200, 200]);
     assert_eq!(
         String::from_utf8_lossy(&search.commands(&CAMEO_1)),
-        "TB99\u{3}TB52,2\u{3}TB51,400\u{3}TB53,10\u{3}TB55,1\u{3}TB123,5188,3918,0,0\u{3}"
+        "TB99\u{3}TB52,2\u{3}TB51,400\u{3}TB53,10\u{3}TB55,1\u{3}TB123,5188,3918,100,100\u{3}"
     );
     let sim = simulator("normal", encoded.bytes.len());
     let mut phases = Vec::new();

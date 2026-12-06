@@ -107,8 +107,10 @@ pub struct MarkSearch {
 }
 
 impl MarkSearch {
-    /// How far before the top-left mark the cutter starts looking, in mm.
-    pub const MARGIN_MM: f64 = 10.0;
+    /// How far before the top-left mark the cutter starts looking, in mm. On the original Cameo
+    /// (firmware V1.20) a search starting at 0,0 is refused at once (`-1`); 5 mm before the
+    /// template's mark, 10 mm in, finds the marks (hardware probe, 2026-12-06).
+    pub const MARGIN_MM: f64 = 5.0;
 
     /// The commands, ETX-framed: Cameo/Portrait marks of the template's size, then an automatic
     /// search. The cutter answers once it has found them, or failed to.

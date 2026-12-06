@@ -960,7 +960,7 @@ impl Controller {
                     c.state = CutState::AwaitingSetup;
                     c.progress = None;
                     c.message = Some(format!(
-                        "{reason} Nothing was cut. Check the printed sheet is at the mat's top-left corner, the marks are printed dark and whole, and no light shines on it, then press Start again."
+                        "{reason} Nothing was cut. Check the printed sheet is at the mat's top-left corner, it was printed at Actual size (100 %), the marks are printed dark and whole, and no light shines on it, then press Start again."
                     ));
                 }
                 Outcome::NotLoaded => {
