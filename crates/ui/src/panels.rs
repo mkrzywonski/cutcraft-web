@@ -224,10 +224,11 @@ impl Desktop {
                         ));
                     }
                 }
-                let aside = list(&data.report["set_aside"]).len();
+                let aside = list(&data.report["set_aside"]).len()
+                    + data.report["notes_set_aside"].as_u64().unwrap_or(0) as usize;
                 if group == "Info" && aside > 0 {
                     ui.weak(format!(
-                        "{aside} question(s) about parts you aren't cutting are set aside. They come back if you tick those parts under What to cut."
+                        "{aside} question(s) and note(s) about parts you aren't cutting are hidden. They come back if you tick those parts under What to cut."
                     ));
                 }
                 if entries.is_empty() {

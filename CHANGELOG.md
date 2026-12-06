@@ -4,6 +4,10 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.29.2 — 2026-12-06
+
+- Info shows only notes about what is being cut. Notes such as "Joined overlapping shapes" for unticked layers or colours are hidden, Info says how many, and they come back when those parts are ticked. `prepare.report` counts them in `notes_set_aside`.
+
 ## 0.29.1 — 2026-12-06
 
 - Questions and problems about parts you aren't cutting no longer block the cut. When only a sticker sheet's cut-line layer is ticked, the artwork's questions are set aside, Info says how many, and they come back if the artwork is ticked again. `prepare.report` lists them under `set_aside`.

@@ -3302,27 +3302,35 @@ fn sheet_json(project: &cutcraft_import::job::Project, number: usize) -> Value {
     })
 }
 
-/// The preparation report for what is being cut. Questions and blocking problems that concern
-/// only unticked rows move to `set_aside`: they come back if those rows are ticked again.
+/// The preparation report for what is being cut. Questions, problems and notes that concern
+/// only unticked rows are taken out: questions and blocking problems move to `set_aside`, and
+/// the other notes are counted in `notes_set_aside`. They come back if those rows are ticked.
 pub fn report_for_cut(design: &OpenDesign) -> Value {
     let project = &design.project;
     let mut report = design.prepared.clone();
     report["answered_by"] = json!(design.answered_by);
     let mut set_aside = Vec::new();
-    for key in ["pending", "diagnostics"] {
+    let mut notes = 0;
+    for key in ["pending", "diagnostics", "changes"] {
         let Some(items) = report[key].as_array().cloned() else {
             continue;
         };
         let (kept, aside): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|item| {
-            let blocking = key == "pending" || item["severity"] == "blocking";
             let ids: Vec<String> =
                 serde_json::from_value(item["source_ids"].clone()).unwrap_or_default();
-            !blocking || project.concerns_cut(&ids)
+            project.concerns_cut(&ids)
         });
         report[key] = json!(kept);
-        set_aside.extend(aside);
+        for item in aside {
+            if key == "pending" || item["severity"] == "blocking" {
+                set_aside.push(item);
+            } else {
+                notes += 1;
+            }
+        }
     }
     report["set_aside"] = json!(set_aside);
+    report["notes_set_aside"] = json!(notes);
     report["cut_ready"] = json!(project.cut_ready());
     report
 }
@@ -4269,6 +4277,17 @@ mod tests {
         assert!(report["pending"].as_array().unwrap().is_empty(), "{report}");
         assert!(!report["set_aside"].as_array().unwrap().is_empty());
         assert_eq!(report["cut_ready"], true);
+        // Notes about the unticked marks (their lines turned into shapes) are left out too.
+        let changes = report["changes"].as_array().unwrap();
+        assert!(
+            !changes.iter().any(|c| c["source_ids"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|id| id.as_str().unwrap().starts_with("source/3"))),
+            "{changes:?}"
+        );
+        assert!(report["notes_set_aside"].as_u64().unwrap() > 0);
         let design = controller.snapshot().unwrap().design.unwrap();
         let plan =
             cutcraft_path::plan_sheet(&design.project, &design.project.sheets[0].id).unwrap();

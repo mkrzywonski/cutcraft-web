@@ -1158,6 +1158,7 @@ impl Worker {
                 "cut_ready",
                 "stroked_fills",
                 "set_aside",
+                "notes_set_aside",
             ] {
                 if let Some(value) = for_cut.get(key) {
                     report.insert(key.into(), value.clone());
