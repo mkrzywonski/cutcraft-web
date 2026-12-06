@@ -1,0 +1,133 @@
+# Print and cut: research and proposal
+
+Status: proposal, waiting for the developer's decisions (2026-12-06). Nothing here is built.
+
+The developer, 2026-12-06: registration marks are also how a Cameo cuts out **printed** material,
+such as stickers. CutCraft was designed only for vinyl and heat-transfer cutting, so this use was
+missed. **Layering marks stay exactly as they are**; print and cut is a separate feature.
+
+This lifts "Print and cut" out of the spec's out-of-scope list (§10 of the CutCraft spec in
+`docs/reference/cutcraft-spec.md`, D01 in `docs/layout-exceptions.md`).
+
+## 1. How the manufacturers do it
+
+### Silhouette Studio (Print & Cut)
+
+1. **Turn on registration marks** in Page Setup. Studio draws the marks near three corners of the
+   page: top-left, top-right and bottom-left. It also hatches the areas around them where nothing
+   may be printed. Ink in a hatched area can be misread as a mark.
+2. **Settings:** mark type (Type 1 for the Cameo and later; Type 2 for the old SD), length,
+   thickness and inset from the page edges. Users are told to keep the defaults. Thinner marks
+   read worse. Moving the bottom inset too low leaves the bottom mark half printed, and the read
+   fails.
+3. **Cut line for a sticker:** trace the printed image's outer edge, then offset it outward
+   (0.125 in is the common default) to make the sticker's border. The cut line has no line weight,
+   so it doesn't print.
+4. **Print** from Studio to the selected printer, with the printer's page size the same as
+   Studio's. A typed custom size is a common cause of failure.
+5. **Load the sheet on the mat** at the top-left, then Send. The cutter's optical sensor finds the
+   marks, sets its origin and corrects for the sheet's small skew and stretch, then cuts.
+6. **Common failures:** the page size doesn't match, so the marks print at the wrong scale or
+   off the page; a mark is cut off; artwork is in a hatched area; the sheet is glossy or
+   reflective; strong light; the wrong machine is selected; the pinch rollers are wrong for the
+   sheet size.
+
+### Cricut Design Space (Print Then Cut)
+
+1. The design is **flattened** into one printable image, with an Offset layer for a sticker border.
+2. Design Space prints the image with **four sensor marks** (a rectangle frame) and an arrow at the
+   top-left. The sheet needs at least 1/2 in between the marks and its edges.
+3. **Limited print area:** 9.25 × 6.75 in on Letter, with limits per machine and material.
+   Oversized designs are flagged and can be shrunk to fit.
+4. **Bleed** (on by default): the image's edge colours are extended a little beyond the cut line,
+   so a slightly off cut doesn't leave a white rim. The bleed is trimmed off by the cut.
+5. **Print at actual size.** The system dialog's paper must match the Design Space page. Printing
+   to PDF and printing it elsewhere gives wrongly sized marks.
+6. **Calibration** (once per machine): print a calibration sheet, cut around a square in its
+   middle, and say how far off the cut was in each direction. The machine uses that from then on.
+7. Same failure causes: glossy, coloured or patterned material; direct light; a bent mat or
+   creased sheet.
+
+### What they share, and what CutCraft-Web should copy
+
+- One printed sheet contains **artwork and marks only**. The cut lines are never printed.
+- The **mark shape is fixed by the cutter's firmware**. A Cameo looks for Silhouette's mark, so
+  CutCraft must print exactly that shape. (The `+` marks in the original CutCraft build were for
+  printing; a Cameo doesn't read a `+`.)
+- **The page is the unit:** a printer page size, marks inset from its edges, keep-out areas around
+  the marks, and a smaller area for the artwork.
+- **Sticker border** = an outline of the printed artwork offset outward. **Bleed** = the print
+  reaching a little past the cut.
+- **Print at 100 %**, then load the sheet top-left, then the cutter reads the marks and cuts.
+
+## 2. Proposal for CutCraft-Web
+
+One new choice on the sheet, in the panel and in MCP: **Cut printed sheet** (off by default). When
+it is on:
+
+- **The sheet becomes a printer page** (Letter or A4; Mat and Media show the page on the mat at the
+  top-left). The registration marks and their keep-out areas are drawn on the Cut Preview. The
+  usable area is the page inside the marks. Anything outside it is an issue, with Fit or Shrink to
+  fit as the fix.
+- **Print sheet…** (File, This device, beside Download) produces a PDF of the page: the artwork at
+  its size and place, plus the marks. No cut lines are printed. The print dialog must be at Actual
+  size / 100 %. The PDF says so in its margin and carries a 1 in check square so a wrong scale is
+  visible before cutting.
+- **Cut lines** come from one of:
+  - **Sticker border** (default): the outline of each printed piece, offset outward by
+    **Border** (default 1/8 in, 0 allowed);
+  - **The design's own cut lines**, when the file already has them (for example a separate
+    cut-line layer).
+- **Bleed** (default on, about 1 mm): the printed artwork is extended past the cut line, as Cricut
+  does.
+- **Cut:** the Cut screen asks for the printed sheet on the mat at the top-left. Start makes the
+  cutter find the marks first. Not finding them is a clear, stoppable error with the usual causes:
+  page size, glossy sheet, a mark cut off.
+- **Practice Cameo** simulates finding the marks, including a deliberate small skew, so the whole
+  flow can be developed and tested with no motion.
+- **Print-and-cut check** (like Test Cut): a small printed square and its cut, to check alignment
+  on new paper or a new printer. If the developer wants it, a stored correction, like Cricut's
+  calibration.
+
+Every action is a registry command, so it works the same from both layouts and MCP.
+
+## 3. What has to be learned: the cutter's side
+
+CutCraft-Web can't yet ask the Cameo to read marks. That needs the GP-GL commands that make the
+Cameo search for the marks, and a way to read back where they were found. It also needs the exact
+mark geometry the firmware expects.
+
+The clean-room rule forbids copying code from GPL projects (inkscape-silhouette and others).
+Plottie is LGPL-3. The licence of py_silhouette was not confirmed. Possible clean sources:
+
+1. **A USB capture of Silhouette Studio** doing a Print & Cut on the developer's Cameo (Wireshark
+   with USBPcap on Windows, or a capture on macOS). This shows the exact commands and replies for
+   this machine. It needs Silhouette Studio and the developer present, because the cutter moves.
+2. **Graphtec's own GP-GL manuals**, which document the command language for Graphtec cutters.
+   Silhouette's commands are a dialect of it, so they help but probably won't give the
+   Silhouette-specific registration commands.
+3. **Community protocol notes** that are documentation, not code (for example a command list in a
+   GPL repository). Facts about a protocol aren't code, but they come from GPL projects, so using
+   them is the developer's call.
+
+Any motion test (the sensor search moves the head and the mat) follows the hardware rule: the
+developer present and confirming, Practice Cameo first.
+
+## 4. Decisions for the developer
+
+1. **Protocol source** (§3): a USB capture of Silhouette Studio, Graphtec manuals only, or are
+   community protocol notes acceptable?
+2. **When:** a milestone of its own after M5, or inside M5?
+3. **Paper and printer:** which sticker paper, page size (Letter or A4) and printer type (inkjet
+   or laser)? Is the paper glossy or matte? Glossy is a known reading problem.
+4. **Cut line default:** a sticker border at 1/8 in, or a cut on the artwork's own edge (border 0)?
+5. **Calibration:** a print-and-cut check only, or also a stored correction like Cricut's?
+
+## Sources
+
+- Silhouette support: [registration mark issues](https://silhouetteamerica.freshdesk.com/support/solutions/articles/35000209051), [Print & Cut troubleshooting](https://silhouetteamerica.freshdesk.com/support/solutions/articles/35000276219-print-and-cut-troubleshooting)
+- Silhouette School: [tips for mastering print and cut](https://www.silhouetteschoolblog.com/2018/10/tips-for-mastering-print-and-cut-with.html), [registration mark settings](https://www.silhouetteschoolblog.com/2022/08/silhouette-print-and-cut-registration.html), [moving the marks](https://www.silhouetteschoolblog.com/2023/03/how-to-change-position-of-registration.html), [why marks fail](https://silhouetteschoolblog.com/2023/03/why-are-my-silhouette-registration.html)
+- [Print and cut clip art in Silhouette Studio](https://fontbundles.net/design-school/how-to-print-and-cut-clip-art-in-silhouette), [Silhouette print bleed](https://fontbundles.net/design-school/print-bleed-function-in-silhouette-studio)
+- Cricut help: [Print Then Cut calibration](https://help.cricut.com/hc/en-us/articles/360009424974-Calibrating-your-machine-for-Print-Then-Cut), [how large can I Print Then Cut](https://help.cricut.com/hc/en-us/articles/360009429814-How-large-can-I-Print-Then-Cut), [Print Then Cut](https://help.cricut.com/hc/en-us/articles/360009387274), [sensor mark troubleshooting](https://help.cricut.com/hc/en-us/articles/360009426434)
+- Cricut blog: [Print Then Cut 101](https://cricut.com/blog/gb/cricut-print-then-cut-101/), [best results with Print Then Cut](https://cricut.com/blog/gb/?p=206443)
+- Protocol starting points (licences to check; no code to be copied): [py_silhouette docs](https://py-silhouette.readthedocs.io/), [Plottie (LGPL-3)](https://libraries.io/pypi/plottie), [Graphtec CE8000 GP-GL chapter](https://mygraphtec.jp/site_download/manual/ce8000/HTML_ENG/ce8000_eng/CE8000-151-11-01.html)
