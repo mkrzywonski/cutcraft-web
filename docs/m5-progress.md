@@ -87,6 +87,10 @@ Done in 0.27.0: every item below is in egui, in both arrangements, and `/station
      cut relative to them, with a clear message when they aren't found;
    - the Practice Cameo simulates the search, including a small skew;
    - cut lines come from the existing colour or layer choice; nothing is cut when there are none.
+   - **layer names:** What to cut by Layer shows the template's layers as `source/1`, `source/2`,
+     `source/3` instead of their names (Artwork, Cut lines, Registration marks). Read layer names
+     from `inkscape:label`, Illustrator's `data-name` or the group's id (found 2026-12-06 with the
+     animal sticker sheet).
 8. **Parity and acceptance:**
    - every user-facing registry command is reachable from both arrangements (spec §9.3 parity test);
    - mobile-design MP01–MP14 in Chromium;
