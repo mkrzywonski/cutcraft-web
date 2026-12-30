@@ -4,6 +4,11 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.31.2 — 2026-12-30
+
+- On a phone, Materials, Mats, Fonts and the material and mat editors fill the screen between Menu and the view tabs instead of floating as a box. Saving, cancelling or deleting leads back to the list.
+- A browser without WebGL gets a message saying so, instead of "CutCraft could not start: undefined".
+
 ## 0.31.1 — 2026-12-30
 
 - On an iPhone, tapping a text field opens the keyboard more reliably: the page keeps the field's focus while the app catches up with the tap, and scrolling no longer brings back a keyboard you put away.

@@ -656,8 +656,16 @@ impl Desktop {
         cancelled
     }
 
-    /// A dialog's action succeeded: a named folder leads to the list that shows it.
+    /// A dialog's action succeeded: a named folder leads to the list that shows it, and on
+    /// a phone a saved material or mat to its list.
     pub fn dialog_finished(&mut self) {
+        if self.dialog_fills()
+            && let Some(kind @ ("material-edit" | "mat-edit")) =
+                self.dialog.as_ref().map(|d| d.kind.as_str())
+        {
+            let material = kind == "material-edit";
+            return self.open_presets(material);
+        }
         if let Some(d) = self.dialog.take()
             && let Some(path) = d.value["then"].as_array().filter(|_| d.kind == "folder")
         {

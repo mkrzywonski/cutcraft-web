@@ -477,4 +477,7 @@ window.visualViewport?.addEventListener('resize',()=>{
 });
 document.querySelector('#file').addEventListener('change',e=>{void upload(e.target.files[0]);e.target.value='';});
 window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>{e.preventDefault();uploadMode={};void upload(e.dataTransfer.files[0]);});
-try{await refresh();await init();await start(document.querySelector('#cutcraft'));guardFocus(document.querySelector('#cutcraft'));document.querySelector('#loading').hidden=true;setInterval(pollRefresh,1000);}catch(e){document.querySelector('#loading').textContent=`CutCraft could not start: ${e.message}. Reload to try again.`;}
+try{await refresh();await init();await start(document.querySelector('#cutcraft'));guardFocus(document.querySelector('#cutcraft'));document.querySelector('#loading').hidden=true;setInterval(pollRefresh,1000);}catch(e){
+ const canGl=()=>{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'));};
+ document.querySelector('#loading').textContent=canGl()?`CutCraft could not start: ${e?.message||e}. Reload to try again.`:'CutCraft draws with WebGL, which this browser does not provide. Turn on graphics acceleration in its settings, or use Firefox, Chrome, Edge or Safari.';
+}

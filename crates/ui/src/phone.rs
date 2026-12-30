@@ -125,6 +125,8 @@ impl Desktop {
         egui::CentralPanel::default().show(root, |ui| {
             if self.phone_menu {
                 self.phone_menu_view(ui);
+            } else if self.dialog_fills() {
+                self.dialog_page(ui);
             } else if self.page.is_some() {
                 self.page_view(ui);
             } else if cutting {
@@ -169,17 +171,21 @@ impl Desktop {
         let menu = ui.add(egui::Button::new("Menu").min_size(vec2(TOP_HEIGHT * 1.4, TOP_HEIGHT)));
         self.record("Phone menu", &menu);
         if menu.clicked() {
+            if self.dialog_fills() {
+                self.dialog = None;
+            }
             self.phone_menu = true;
         }
     }
 
     fn phone_top(&mut self, ui: &mut Ui, cutting: bool) {
+        let paged = self.page.is_some() || self.dialog_fills();
         let line = self
             .remote
             .snapshot
             .design
             .as_ref()
-            .filter(|_| self.page.is_none())
+            .filter(|_| !paged)
             .map(|design| {
                 let status = if design.cut_ready {
                     "ready to cut".to_owned()
@@ -199,7 +205,7 @@ impl Desktop {
                 ui.spacing_mut().button_padding.x = 8.;
             }
             self.phone_menu_button(ui);
-            if !cutting && self.page.is_none() {
+            if !cutting && !paged {
                 let undo = self.enabled("history.undo");
                 if self.phone_button(ui, "Undo", "Phone undo", undo) {
                     self.command("history.undo", json!({}));
@@ -212,7 +218,7 @@ impl Desktop {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.cut_busy() {
                     self.phone_stop(ui);
-                } else if self.page.is_some() {
+                } else if paged {
                 } else if cutting {
                     if self.phone_button(ui, "Exit", "Phone exit", true) {
                         self.command("view.show", json!({"screen":"mat"}));
@@ -245,6 +251,9 @@ impl Desktop {
     fn show_tab(&mut self, tab: PhoneTab, cutting: bool) {
         self.phone_menu = false;
         self.page = None;
+        if self.dialog_fills() {
+            self.dialog = None;
+        }
         if cutting && self.cut_busy() {
             return;
         }
@@ -256,7 +265,7 @@ impl Desktop {
 
     /// The tabs are always there (developer, 2026-12-30). One is highlighted only while its view shows.
     fn phone_tabs(&mut self, ui: &mut Ui, cutting: bool) {
-        let covered = self.phone_menu || self.page.is_some();
+        let covered = self.phone_menu || self.page.is_some() || self.dialog_fills();
         let enabled = covered || !(cutting && self.cut_busy());
         let issues = self.remote.snapshot.design.as_ref().map_or(0, |d| d.issues);
         let controls = if issues > 0 {

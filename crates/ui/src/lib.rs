@@ -60,6 +60,8 @@ pub struct Intent {
 }
 #[derive(Clone, Default)]
 pub struct Dialog {
+    /// Drawn at least once: an editor starts at its top, not where the last one was scrolled.
+    pub shown: bool,
     pub kind: String,
     pub title: String,
     pub value: Value,

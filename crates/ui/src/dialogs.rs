@@ -1,38 +1,143 @@
 use crate::{Desktop, Dialog, list, number, text};
 use egui::{Context, Ui};
 use serde_json::{Value, json};
+/// Lists and editors that fill a phone's screen, like its pages (developer, 2026-12-30).
+const FILLING: [&str; 5] = ["materials", "mats", "material-edit", "mat-edit", "fonts"];
+
 impl Desktop {
-    pub fn dialogs(&mut self, ctx: &Context) {
+    /// Whether the open dialog is one that fills the phone's screen instead of floating.
+    pub fn dialog_fills(&self) -> bool {
+        self.phone
+            && self
+                .dialog
+                .as_ref()
+                .is_some_and(|d| FILLING.contains(&d.kind.as_str()))
+    }
+    /// Draws such a dialog between the phone's top bar and its tabs.
+    pub fn dialog_page(&mut self, ui: &mut Ui) {
         let Some(mut d) = self.dialog.take() else {
             return;
         };
-        let mut open = true;
-        let mut done = false;
+        let (open, done) = self.dialog_contents(ui, &mut d, true);
+        if open && !done && self.dialog.is_none() {
+            self.dialog = Some(d);
+        }
+    }
+    /// The Materials or Mats list, where its editor and its deletion lead back to.
+    pub fn open_presets(&mut self, material: bool) {
+        let (kind, title) = if material {
+            ("materials", "Materials")
+        } else {
+            ("mats", "Mats")
+        };
+        self.open_dialog(kind, title);
+    }
+    pub fn dialogs(&mut self, ctx: &Context) {
+        if self.dialog_fills() {
+            return;
+        }
+        let Some(mut d) = self.dialog.take() else {
+            return;
+        };
         let id = egui::Id::new(("dialog", d.kind.as_str()));
         let mut area = egui::Modal::default_area(id);
         if self.phone && matches!(d.kind.as_str(), "folder" | "save" | "dimension") {
             // Near the top, clear of the on-screen keyboard.
             area = area.anchor(egui::Align2::CENTER_TOP, egui::vec2(0., 16.));
         }
-        let modal=egui::Modal::new(id).area(area)
-            .frame(egui::Frame::window(&ctx.style_of(ctx.theme())).inner_margin(20)).show(ctx,|ui|{
-                ui.set_width(620_f32.min(ctx.content_rect().width()-60.));
-                if matches!(d.kind.as_str(), "materials"|"mats"|"material-edit"|"mat-edit"|"fonts"|"uploads") { ui.set_height((ctx.content_rect().height()-100.).clamp(200.,760.)); }
-                ui.horizontal(|ui| {ui.heading(&d.title);ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{let close=ui.add(egui::Button::new("×")).on_hover_text("Close dialog");self.record("Close dialog",&close);if close.clicked(){open=false;}});});
-                if self.remote.snapshot.busy_key.is_some(){ui.horizontal(|ui|{ui.spinner();ui.label(self.remote.snapshot.busy.as_deref().unwrap_or("Preparing…"));self.cancel_preparation_button(ui);});}
-                if self.cut_busy(){
-                    ui.horizontal(|ui|{ui.strong("Cutter active");if self.button(ui,"Stop now",true){self.send("cutter",json!({"id":self.cutter,"action":"stop"}));}});
+        let modal = egui::Modal::new(id)
+            .area(area)
+            .frame(egui::Frame::window(&ctx.style_of(ctx.theme())).inner_margin(20))
+            .show(ctx, |ui| {
+                ui.set_width(620_f32.min(ctx.content_rect().width() - 60.));
+                if FILLING.contains(&d.kind.as_str()) || d.kind == "uploads" {
+                    ui.set_height((ctx.content_rect().height() - 100.).clamp(200., 760.));
                 }
-                ui.separator();
-                if self.refused() {ui.colored_label(egui::Color32::RED,&self.remote.message);}
-                let editor=matches!(d.kind.as_str(),"material-edit"|"mat-edit");
-                let body_height=if editor {ui.available_height()-ui.spacing().interact_size.y-18.} else {ctx.content_rect().height()-150.};
-                // Room for the whole body when it grows, for example by a refusal above it.
-                let grows=!matches!(d.kind.as_str(),"materials"|"mats"|"material-edit"|"mat-edit"|"fonts"|"uploads");
-                egui::ScrollArea::vertical().max_height(body_height.max(80.)).min_scrolled_height(if grows {body_height.max(80.)} else {64.}).show(ui,|ui|{
+                self.dialog_contents(ui, &mut d, false)
+            });
+        let (mut open, done) = modal.inner;
+        // A dialog is centred by its last size: draw it again when that changes, for example as the
+        // phone's keyboard comes and goes.
+        let size = modal.response.rect.size();
+        let seen = id.with("size");
+        if ctx.data_mut(|d| d.get_temp::<egui::Vec2>(seen)) != Some(size) {
+            ctx.data_mut(|d| d.insert_temp(seen, size));
+            ctx.request_repaint();
+        }
+        if modal.should_close() {
+            open = false;
+        }
+        if !open || (done && self.dialog.is_none()) {
+            self.close_after_save = false;
+        }
+        if (!open || done) && d.kind == "folder" {
+            self.settle();
+        }
+        if open && !done && self.dialog.is_none() {
+            self.dialog = Some(d);
+        }
+    }
+    /// A dialog's heading and body. Returns whether it stays open and whether it is finished.
+    fn dialog_contents(&mut self, ui: &mut Ui, d: &mut Dialog, page: bool) -> (bool, bool) {
+        let ctx = &ui.ctx().clone();
+        let (mut open, mut done) = (true, false);
+        ui.horizontal(|ui| {
+            ui.heading(&d.title);
+            if page {
+                return;
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let close = ui.add(egui::Button::new("×")).on_hover_text("Close dialog");
+                self.record("Close dialog", &close);
+                if close.clicked() {
+                    open = false;
+                }
+            });
+        });
+        if self.remote.snapshot.busy_key.is_some() {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(self.remote.snapshot.busy.as_deref().unwrap_or("Preparing…"));
+                self.cancel_preparation_button(ui);
+            });
+        }
+        if self.cut_busy() && !page {
+            ui.horizontal(|ui| {
+                ui.strong("Cutter active");
+                if self.button(ui, "Stop now", true) {
+                    self.send("cutter", json!({"id":self.cutter,"action":"stop"}));
+                }
+            });
+        }
+        ui.separator();
+        if self.refused() {
+            ui.colored_label(egui::Color32::RED, &self.remote.message);
+        }
+        let editor = matches!(d.kind.as_str(), "material-edit" | "mat-edit");
+        let body_height = if editor {
+            ui.available_height() - ui.spacing().interact_size.y - 18.
+        } else if page {
+            ui.available_height()
+        } else {
+            ctx.content_rect().height() - 150.
+        };
+        // Room for the whole body when it grows, for example by a refusal above it.
+        let grows = !matches!(
+            d.kind.as_str(),
+            "materials" | "mats" | "material-edit" | "mat-edit" | "fonts" | "uploads"
+        );
+        let mut scroll = egui::ScrollArea::vertical()
+            .id_salt(d.kind.as_str())
+            .max_height(body_height.max(80.))
+            .min_scrolled_height(if grows { body_height.max(80.) } else { 64. });
+        if editor && !d.shown {
+            scroll = scroll.vertical_scroll_offset(0.);
+        }
+        d.shown = true;
+        scroll.show(ui,|ui|{
                     match d.kind.as_str(){
-                        "materials"|"mats"=>self.library_dialog(ui,&mut d),
-                        "material-edit"|"mat-edit"=>{self.editor(ui,&mut d);},
+                        "materials"|"mats"=>self.library_dialog(ui,d),
+                        "material-edit"|"mat-edit"=>{self.editor(ui,d);},
                         "dimension"=>{
                             ui.label("Linked proportions; the top-left corner stays fixed. You can include mm, cm, in or fractions.");
                             let mut value=text(&d.value["length"]).to_owned();
@@ -48,7 +153,7 @@ impl Desktop {
                             if parsed.is_none(){ui.label("Enter a positive length.");}
                             if self.button(ui,"Cancel",true){done=true;}
                         },
-                        "folder"=>done=self.folder_dialog(ui,&mut d),
+                        "folder"=>done=self.folder_dialog(ui,d),
                         "save"=>{string_field(ui,"Name",&mut d.value["name"]);string_field(ui,"Folder (optional, / separated)",&mut d.value["folder"]);ui.horizontal(|ui|{if self.button(ui,"Save project",!self.remote.pending){let folder:Vec<_>=text(&d.value["folder"]).split('/').filter(|s|!s.is_empty()).collect();self.send("save",json!({"as":{"name":d.value["name"],"folder":folder},"close_after":self.close_after_save}));}
 if self.button(ui,"Cancel",true){done=true;}});},
                         "fonts"=>{
@@ -132,7 +237,7 @@ if self.button(ui,"Cancel",true){done=true;}});},
                             if self.button(ui,"Apply trace and preview",!self.remote.pending){self.command("prepare.decide",json!({"decision":d.value}));}
                         },
                         "material-save"=>{string_field(ui,"Material name",&mut d.value["name"]);if self.button(ui,"Save material",!self.remote.pending){self.command("materials.save_current",json!({"name":d.value["name"]}));}},
-                        "template"=>{done=self.template_dialog(ui,&mut d);},
+                        "template"=>{done=self.template_dialog(ui,d);},
                         "close"=>{ui.label("Close this design? Unsaved work is kept as a session draft when replaced; save a library copy to keep it permanently.");ui.horizontal(|ui|{if self.button(ui,"Save first",true){self.close_after_save=true;self.save(false);done=true;}
 if self.button(ui,"Close design",!self.remote.pending){self.command("design.close",json!({}));done=true;}
 if self.button(ui,"Cancel",true){done=true;}});},
@@ -145,8 +250,8 @@ if self.button(ui,"Cancel",true){done=true;}});},
                         },
                         "delete"=>{
                             ui.label(format!("Delete {} from the library? Open designs keep their current settings.",text(&d.value["name"])));
-                            if self.button(ui,"Delete preset",!self.remote.pending){self.command(if d.value["material"]==true{"materials.delete"}else{"mats.delete"},json!({"name":d.value["name"]}));done=true;}
-                            if self.button(ui,"Cancel deletion",true){self.open_dialog(if d.value["material"]==true{"materials"}else{"mats"},"Library");}
+                            if self.button(ui,"Delete preset",!self.remote.pending){self.command(if d.value["material"]==true{"materials.delete"}else{"mats.delete"},json!({"name":d.value["name"]}));if self.phone{self.open_presets(d.value["material"]==true);}done=true;}
+                            if self.button(ui,"Cancel deletion",true){self.open_presets(d.value["material"]==true);}
                         },
                         "history"=>{for kind in ["undo","redo"]{ui.heading(kind);for step in list(&self.remote.snapshot.ui.history[kind]).iter().rev(){ui.label(format!("{} — {}",text(&step["label"]),text(&step["origin"])));}}},
                         "preferences"=>{
@@ -172,28 +277,11 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                         _=>{}
                     }
                 });
-                if editor {self.editor_actions(ui,&d);}
-            });
-        // A dialog is centred by its last size: draw it again when that changes, for example as the
-        // phone's keyboard comes and goes.
-        let size = modal.response.rect.size();
-        let seen = id.with("size");
-        if ctx.data_mut(|d| d.get_temp::<egui::Vec2>(seen)) != Some(size) {
-            ctx.data_mut(|d| d.insert_temp(seen, size));
-            ctx.request_repaint();
+        if editor {
+            self.editor_actions(ui, d);
         }
-        if modal.should_close() {
-            open = false;
-        }
-        if !open || (done && self.dialog.is_none()) {
-            self.close_after_save = false;
-        }
-        if (!open || done) && d.kind == "folder" {
-            self.settle();
-        }
-        if open && !done && self.dialog.is_none() {
-            self.dialog = Some(d);
-        }
+
+        (open, done)
     }
     fn library_dialog(&mut self, ui: &mut Ui, d: &mut Dialog) {
         let material = d.kind == "materials";
@@ -577,10 +665,7 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                 );
             }
             if self.named_button(ui, "Cancel", "Cancel edit", true) {
-                self.open_dialog(
-                    if material { "materials" } else { "mats" },
-                    if material { "Materials" } else { "Mats" },
-                );
+                self.open_presets(material);
             }
         });
     }
