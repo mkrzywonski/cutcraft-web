@@ -2,7 +2,7 @@
 //! same in both arrangements: on a computer they fill the area under the menus and toolbar, on a
 //! phone the screen under its top bar. Cutting itself stays on the Cut and Test Cut screens;
 //! these screens only show the cutters and manage their queues.
-use crate::{Desktop, list, number, text};
+use crate::{Desktop, Dialog, list, number, text};
 use egui::{Color32, RichText, Ui, vec2};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -299,40 +299,13 @@ impl Desktop {
         let Some(page) = self.page.clone() else {
             return;
         };
-        ui.horizontal_wrapped(|ui| {
-            if self.named_button(ui, "‹ Workspace", "Back to workspace", true) {
-                self.page = None;
-            }
-            for (target, label) in [
-                (Page::Library, "Library"),
-                (Page::Cutters, "Cutters"),
-                (Page::Settings, "Settings"),
-            ] {
-                let current = match &page {
-                    Page::Deleted | Page::Project(_) => target == Page::Library,
-                    other => *other == target,
-                };
-                let r = ui.add(egui::Button::selectable(current, label));
-                self.record(&format!("Screen {label}"), &r);
-                if r.clicked() {
-                    if target == Page::Library {
-                        self.pages.search.clear();
-                    }
-                    self.open_page(target);
-                }
-            }
-        });
-        ui.separator();
-        if self.page.as_ref() != Some(&page) {
-            return;
-        }
-        if !self.remote.message.is_empty() && self.remote.result.get("error_code").is_some() {
+        if self.refused() {
             ui.colored_label(DANGER, &self.remote.message);
         }
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
-                ui.set_max_width(760.);
+                ui.set_max_width(ui.available_width().min(760.));
                 match page {
                     Page::Library => self.library_page(ui),
                     Page::Deleted => self.deleted_page(ui),
@@ -346,9 +319,12 @@ impl Desktop {
     // --- Library ---------------------------------------------------------------------------
 
     fn go_folder(&mut self, path: Vec<String>) {
+        // Read again: the folder may have changed since it was last shown.
+        self.pages
+            .requested
+            .remove(&format!("library:{}", path.join("/")));
         self.pages.path = path;
         self.pages.confirming = None;
-        self.fields.remove("library-form");
         if self.page != Some(Page::Library) {
             self.open_page(Page::Library);
         }
@@ -552,20 +528,13 @@ impl Desktop {
 
     fn folder_actions(&mut self, ui: &mut Ui, path: &[String]) {
         let key = format!("library:{}", path.join("/"));
-        let refresh = [key.as_str(), "search"];
-        let form = self.fields.get("library-form").cloned().unwrap_or_default();
         ui.horizontal_wrapped(|ui| {
             if self.named_button(ui, "New folder", "New folder", true) {
-                self.fields.insert("library-form".into(), "new".into());
-                self.fields.remove("folder-name");
+                self.open_folder_dialog(path, false);
             }
             if !path.is_empty() {
                 if self.named_button(ui, "Rename", "Rename this folder", true) {
-                    self.fields.insert("library-form".into(), "rename".into());
-                    self.fields.insert(
-                        "folder-name".into(),
-                        path.last().cloned().unwrap_or_default(),
-                    );
+                    self.open_folder_dialog(path, true);
                 }
                 if self.named_button(ui, "Move", "Move this folder", true) {
                     self.pages.picker = Some(Picker {
@@ -599,46 +568,101 @@ impl Desktop {
                 }
             }
         });
-        if form.is_empty() {
-            return;
-        }
-        ui.horizontal(|ui| {
-            let name = self.field(ui, "folder-name", "Folder name", "", false);
-            let name = name.trim().to_owned();
-            let label = if form == "new" {
-                "Add folder"
-            } else {
+    }
+
+    /// Names a new folder inside `path`, or renames `path` itself.
+    fn open_folder_dialog(&mut self, path: &[String], rename: bool) {
+        self.settle();
+        self.open_dialog(
+            "folder",
+            if rename {
                 "Rename folder"
+            } else {
+                "New folder"
+            },
+        );
+        if let Some(dialog) = &mut self.dialog {
+            let name = path.last().filter(|_| rename).cloned().unwrap_or_default();
+            dialog.value = json!({"path":path,"rename":rename,"name":name});
+        }
+    }
+
+    /// The dialog stays open until the server accepts the name, so a refused one can be changed.
+    /// Returns whether it was cancelled.
+    pub fn folder_dialog(&mut self, ui: &mut Ui, d: &mut Dialog) -> bool {
+        let rename = d.value["rename"] == true;
+        let path: Vec<String> = list(&d.value["path"])
+            .iter()
+            .map(|p| text(p).to_owned())
+            .collect();
+        let parent = &path[..path.len() - usize::from(rename)];
+        ui.weak(format!(
+            "In {}",
+            if parent.is_empty() {
+                "Library".to_owned()
+            } else {
+                format!("Library / {}", parent.join(" / "))
+            }
+        ));
+        let mut name = text(&d.value["name"]).to_owned();
+        let field = ui.add(
+            egui::TextEdit::singleline(&mut name)
+                .hint_text("Folder name")
+                .margin(vec2(8., if self.phone { 10. } else { 4. }))
+                .desired_width(f32::INFINITY),
+        );
+        self.record("Folder name", &field);
+        crate::editable(ui, &field);
+        // On a phone the keyboard opens only from a tap on the field.
+        if !self.phone && d.value["focused"] != true {
+            d.value["focused"] = json!(true);
+            field.request_focus();
+        }
+        d.value["name"] = json!(name);
+        let name = name.trim();
+        let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let ready = !name.is_empty() && !self.remote.pending;
+        let mut cancelled = false;
+        ui.horizontal(|ui| {
+            let label = if rename {
+                "Rename folder"
+            } else {
+                "Add folder"
             };
-            if self.named_button(ui, label, label, !name.is_empty() && !self.remote.pending) {
-                if form == "new" {
-                    self.call(
-                        json!([Self::step(
-                            "POST",
-                            "/api/v1/library/folders".into(),
-                            json!({"parent":path.join("/"),"name":name})
-                        )]),
-                        &refresh,
-                    );
+            if self.named_button(ui, label, label, ready) || (enter && ready) {
+                let mut shown = parent.to_vec();
+                let step = if rename {
+                    shown.push(name.to_owned());
+                    Self::step(
+                        "POST",
+                        "/api/v1/library/folders/rename".into(),
+                        json!({"path":path.join("/"),"name":name}),
+                    )
                 } else {
-                    let mut renamed = path[..path.len() - 1].to_vec();
-                    renamed.push(name.clone());
-                    self.call(
-                        json!([Self::step(
-                            "POST",
-                            "/api/v1/library/folders/rename".into(),
-                            json!({"path":path.join("/"),"name":name})
-                        )]),
-                        &[],
-                    );
-                    self.go_folder(renamed);
-                }
-                self.fields.remove("library-form");
+                    Self::step(
+                        "POST",
+                        "/api/v1/library/folders".into(),
+                        json!({"parent":parent.join("/"),"name":name}),
+                    )
+                };
+                d.value["then"] = json!(shown);
+                self.send(
+                    "call",
+                    json!({"steps":[step],"refetch":[],"close_dialog":true}),
+                );
             }
-            if self.named_button(ui, "Cancel", "Cancel folder name", true) {
-                self.fields.remove("library-form");
-            }
+            cancelled = self.named_button(ui, "Cancel", "Cancel folder name", true);
         });
+        cancelled
+    }
+
+    /// A dialog's action succeeded: a named folder leads to the list that shows it.
+    pub fn dialog_finished(&mut self) {
+        if let Some(d) = self.dialog.take()
+            && let Some(path) = d.value["then"].as_array().filter(|_| d.kind == "folder")
+        {
+            self.go_folder(path.iter().map(|p| text(p).to_owned()).collect());
+        }
     }
 
     /// Choosing a destination by browsing to it: the folder shown is where it goes.
@@ -1372,7 +1396,8 @@ impl Desktop {
                         );
                     }
                 });
-                ui.horizontal(|ui| {
+                // The button goes under the field: beside it, a phone has no room for both.
+                ui.vertical(|ui| {
                     let key = format!("reset:{name}");
                     let password = self.field(ui, &key, "A temporary password", "", true);
                     if self.named_button(
@@ -1465,7 +1490,7 @@ impl Desktop {
             });
         }
         ui.strong("Make a key");
-        ui.horizontal(|ui| {
+        ui.vertical(|ui| {
             let name = self.field(ui, "key-name", "The AI tool's name, for example Claude on the laptop", "", false);
             if self.named_button(ui, "Make a key", "Make a key", !name.trim().is_empty() && !self.remote.pending) {
                 self.send(
@@ -2039,16 +2064,13 @@ mod tests {
             for page in [Page::Library, Page::Cutters, Page::Settings] {
                 desktop.open_page(page.clone());
                 frame(&mut desktop, width, height);
-                for label in [
-                    "Screen Library",
-                    "Screen Cutters",
-                    "Screen Settings",
-                    "Back to workspace",
-                ] {
-                    assert!(
-                        desktop.controls.contains_key(label),
-                        "{label} at {width}×{height} on {page:?}"
-                    );
+                assert_eq!(desktop.page, Some(page.clone()));
+                assert!(
+                    !desktop.controls.contains_key("Back to workspace"),
+                    "no strip of screens on {page:?}"
+                );
+                for (label, [_, _, right, _]) in &desktop.controls {
+                    assert!(*right <= width, "{label} runs off {page:?} at {width}");
                 }
             }
             let fetched: Vec<String> = desktop
@@ -2069,6 +2091,66 @@ mod tests {
                     "{path} fetched at {width}×{height}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn the_desktop_toolbar_returns_from_a_screen_even_during_a_cut() {
+        let click = |desktop: &mut Desktop, ctx: &egui::Context, label: &str| {
+            let run = |desktop: &mut Desktop, events| {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1280., 800.),
+                    )),
+                    events,
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |root| desktop.frame(root));
+                output.textures_delta.clear();
+            };
+            run(desktop, vec![]);
+            let [x0, y0, x1, y1] = desktop.controls[label];
+            let pos = egui::pos2((x0 + x1) / 2., (y0 + y1) / 2.);
+            run(desktop, vec![egui::Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                run(
+                    desktop,
+                    vec![egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    }],
+                );
+            }
+        };
+        for (screen, busy, label, sent) in [
+            ("side-by-side", false, "Side by side", None),
+            ("side-by-side", false, "Overlay", Some("overlay")),
+            ("cut", true, "Cut Preview", None),
+            ("cut", false, "Cut", None),
+        ] {
+            let mut desktop = Desktop {
+                cutter: "practice".into(),
+                ..Default::default()
+            };
+            desktop.remote.connected = true;
+            desktop.remote.snapshot.design = Some(Default::default());
+            desktop.remote.snapshot.ui.screen = screen.into();
+            if busy {
+                desktop.remote.state =
+                    json!({"cutters":[{"id":"practice","view":{"activity":"cutting"}}]});
+            }
+            desktop.open_page(Page::Library);
+            click(&mut desktop, &egui::Context::default(), label);
+            assert_eq!(desktop.page, None, "{label} on {screen}");
+            let shown = desktop
+                .intents
+                .iter()
+                .find(|i| i.params["id"] == "view.show")
+                .map(|i| text(&i.params["params"]["screen"]).to_owned());
+            assert_eq!(shown.as_deref(), sent, "{label} on {screen}");
         }
     }
 
@@ -2098,6 +2180,73 @@ mod tests {
                 .iter()
                 .any(|i| i.params["path"] == "/api/v1/library?path=Cards")
         );
+    }
+
+    #[test]
+    fn folders_are_named_in_a_dialog_with_its_buttons_in_reach() {
+        for (width, height) in [(360., 740.), (844., 390.), (1280., 800.)] {
+            for rename in [false, true] {
+                let mut desktop = Desktop::default();
+                desktop.remote.connected = true;
+                desktop.open_page(Page::Library);
+                let path = vec!["Cards".to_owned(), "Old".to_owned()];
+                desktop.go_folder(path.clone());
+                desktop.open_folder_dialog(&path, rename);
+                for _ in 0..3 {
+                    frame(&mut desktop, width, height);
+                }
+                let submit = if rename {
+                    "Rename folder"
+                } else {
+                    "Add folder"
+                };
+                for label in ["Folder name", submit, "Cancel folder name"] {
+                    let [left, top, right, bottom] = desktop.controls[label];
+                    assert!(
+                        left >= 0. && top >= 0. && right <= width && bottom <= height,
+                        "{label} at {width}×{height}"
+                    );
+                }
+                if width == 360. {
+                    // An iPhone's keyboard covers roughly the lower half.
+                    assert!(desktop.controls[submit][3] < 370.);
+                }
+                // The server accepted it: the dialog closes and the list is read again.
+                let next = if rename { "Cards/New" } else { "Cards/Old" };
+                let then: Vec<&str> = next.split('/').collect();
+                desktop.dialog.as_mut().unwrap().value["then"] = json!(then);
+                desktop.intents.clear();
+                desktop.remote.result = json!({"close_dialog":true});
+                desktop.remote.result_id += 1;
+                frame(&mut desktop, width, height);
+                assert!(desktop.dialog.is_none());
+                assert_eq!(desktop.pages.path.join("/"), next);
+                let key = format!("library:{next}");
+                assert!(desktop.intents.iter().any(|i| i.params["key"] == key));
+            }
+        }
+    }
+
+    #[test]
+    fn a_refused_folder_name_keeps_the_dialog_and_what_was_typed() {
+        let mut desktop = Desktop::default();
+        desktop.remote.connected = true;
+        desktop.open_page(Page::Library);
+        desktop.open_folder_dialog(&[], false);
+        desktop.dialog.as_mut().unwrap().value["name"] = json!("Cards");
+        desktop.remote.message = "There is already a folder with that name.".into();
+        desktop.remote.result = json!({"error_code":"exists"});
+        desktop.remote.result_id += 1;
+        assert!(desktop.refused());
+        for _ in 0..3 {
+            frame(&mut desktop, 360., 740.);
+        }
+        assert_eq!(desktop.dialog.as_ref().unwrap().value["name"], "Cards");
+        // Opened again, it starts without the old refusal.
+        desktop.open_folder_dialog(&[], false);
+        assert!(!desktop.refused() && !desktop.has_message());
+        desktop.remote.message = "Stop requested — waiting for the cutter".into();
+        assert!(desktop.has_message(), "other messages still show");
     }
 
     #[test]

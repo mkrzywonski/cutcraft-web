@@ -9,6 +9,7 @@ mod motion;
 pub mod pages;
 mod panels;
 mod phone;
+mod phone_menu;
 mod toolbar;
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -96,6 +97,9 @@ pub struct Desktop {
     pub playing: bool,
     pub cutter: String,
     pub last_result: u64,
+    /// The refusal already dealt with, by result and message, so it isn't shown again. Any other
+    /// message still shows, such as one about Stop.
+    pub settled: Option<(u64, String)>,
     pub close_after_save: bool,
     pub reviewed_tests: u64,
     pub dark: bool,
@@ -103,6 +107,8 @@ pub struct Desktop {
     pub phone: bool,
     pub phone_tab: phone::PhoneTab,
     pub phone_menu: bool,
+    pub phone_cards: phone_menu::Cards,
+    pub taps: phone::Taps,
     /// Whether an arrangement has been chosen yet; the first frame uses the plain threshold.
     arranged: bool,
     /// The Library, Cutters or Settings screen, when one is open instead of the workspace.
@@ -146,12 +152,15 @@ impl Default for Desktop {
             playing: false,
             cutter: String::new(),
             last_result: 0,
+            settled: None,
             close_after_save: false,
             reviewed_tests: 0,
             dark: false,
             phone: false,
             phone_tab: phone::PhoneTab::default(),
             phone_menu: false,
+            phone_cards: Default::default(),
+            taps: Default::default(),
             arranged: false,
             page: None,
             pages: pages::PageState::default(),
@@ -297,6 +306,22 @@ impl Desktop {
             self.command(id, params);
         }
     }
+    /// Whether the last action was refused and nobody has moved on from it yet.
+    pub fn refused(&self) -> bool {
+        self.remote.result.get("error_code").is_some() && self.has_message()
+    }
+    pub fn has_message(&self) -> bool {
+        !self.remote.message.is_empty()
+            && self
+                .settled
+                .as_ref()
+                .is_none_or(|(id, m)| *id != self.remote.result_id || *m != self.remote.message)
+    }
+    pub fn settle(&mut self) {
+        if self.refused() {
+            self.settled = Some((self.remote.result_id, self.remote.message.clone()));
+        }
+    }
     pub fn open_dialog(&mut self, kind: &str, title: &str) {
         self.dialog = Some(Dialog {
             kind: kind.into(),
@@ -336,7 +361,7 @@ impl Desktop {
                 self.open_dialog("save-conflict", "This project was saved elsewhere");
             }
             if self.remote.result.get("close_dialog") == Some(&Value::Bool(true)) {
-                self.dialog = None;
+                self.dialog_finished();
             }
         }
         ctx.set_theme(if self.dark {
@@ -439,7 +464,7 @@ impl Desktop {
             if self.dialog.is_none() {
                 self.cancel_preparation_button(ui);
             }
-            if !self.remote.message.is_empty() {
+            if self.has_message() {
                 ui.label(&self.remote.message);
             }
         });

@@ -329,8 +329,13 @@ Each setting lives where it belongs:
 
 **One egui app on every screen** (developer decisions #189 and #216):
 - **The compact layout** is the desktop's own egui app, arranged for a small window. It shows one
-  full-screen view at a time, chosen with thumb-sized tabs. The desktop's menus sit behind Menu,
-  and a large Stop is always visible while a cut runs. The window's size chooses the
+  full-screen view at a time, chosen with thumb-sized tabs. Menu fills the
+  screen with collapsible cards named for tasks, holding every desktop menu item that isn't already
+  on the top bar or the tabs (developer, 2026-12-29). One card is open at a time. The tabs
+  stay along the bottom on every screen, the menu included, and tapping one leaves the menu, the
+  Library, Cutters or Settings for that view (developer, 2026-12-30). A large Stop is always visible while a cut
+  runs, over the menu too. Artwork, Cut lines and Overlay zoom with a pinch, and a double tap fits
+  the artwork to the view, so the menu has no zoom items (developer, 2026-12-29). The window's size chooses the
   arrangement ([§9.1](#91-choosing-the-layout)).
 - **No separate phone pages.** cameo-pi's HTML pages (`/station`) are retired, together with their
   own cut flow. Library management, cutters and queue, and settings (account, users, backups, AI
@@ -422,7 +427,9 @@ Unsupported/later features are handled explicitly, never silently omitted.
     it never needs the complete font, and `.cutcraft` downloads don't redistribute fonts.
 - **Untrusted input:** every upload is checked before use: size, type, decoded picture size, page
   count ([§18](#18-resources-and-isolation)). It is opened only in a preparation worker.
-- **Downloads:** a project as `.cutcraft`, its original design file, and its cut lines as SVG.
+- **Downloads:** a project as `.cutcraft` and its original design file. The menus offer only these
+  two (developer, 2026-12-30); a library project's details also offer its cut lines as SVG. The Cut
+  Preview, cutter file and cut plan remain exports for AI tools.
   VectorCraft can't open `.cutcraft` files, so downloading the original design is how an old
   project goes back to VectorCraft for changes. Installed fonts download from the library.
 

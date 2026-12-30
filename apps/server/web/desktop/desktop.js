@@ -357,6 +357,7 @@ async function dispatch({action,params:p}){
      if(step.store)model.pages={...model.pages,[step.store]:value};
     }
     for(const f of p.refetch||[])await fetchPage(f.key,f.path);
+    if(p.close_dialog===true)model.result={close_dialog:true};
     break;
    }
    case 'uploads':model.uploads=await api('/api/v1/design/designs');break;

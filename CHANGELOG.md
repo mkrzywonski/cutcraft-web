@@ -4,6 +4,21 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.31.0 — 2026-12-30
+
+- On a phone, Menu fills the screen with cards that open and close: Open a design, This design, Download to this device, Cutters and supplies, View and units, Help, and Settings. One card is open at a time: opening another closes it. Stop stays at the top right while a cut runs.
+- The phone's menu no longer repeats Undo, Redo, Cut, Test Cut, Stop or the views, which are on the top bar and the tabs. Its view items changed the view on other screens but not on the phone.
+- On a phone, double-tap Artwork, Cut lines or Overlay to fit the artwork to the view, at any zoom. The two taps may land a little apart. Pinch zooms, so Zoom in, Zoom out and Fit in window are not in the phone's menu.
+- Library, Cutters and Settings no longer have a strip of buttons across the top. Cutters… and Settings… are in the Edit menu. On a computer the toolbar's views lead back to the workspace, also while a cut runs; on a phone, the tabs do.
+- On a phone, the tabs along the bottom (Artwork, Cut lines, Overlay, Preview and Controls) are always there, also with the menu open and on the Library, Cutters, Settings and cut screens. Tap one to go to that view. While a cut runs they lead back to the cut screen.
+- The cut screen no longer draws a cut left on the cutter from another design as if it were the open one. It shows the open design as not prepared and names the other cut. Start was already blocked in that state.
+- Cut and Test Cut choose the cutter this browser used last. A window that had not shown a cutter yet, usually a phone, took the first in the list and remembered that instead.
+- Download offers the project and the original design. Cut Preview SVG and PNG, the cutter file and the cut plan are no longer in the menus; AI tools can still export them.
+- New folder and Rename ask for the name in a dialog. On a phone the buttons beside the old field were off the right edge. A refused name stays in the dialog to be changed. On a phone, dialogs that ask for a name or a size open near the top, clear of the keyboard.
+- Settings: Reset password and Make a key are under their fields, so a phone shows them.
+- The Library no longer keeps showing a folder under its old name, or after it was deleted or moved.
+- Library, Cutters and Settings fit a phone's width instead of running off the right edge.
+
 ## 0.30.2 — 2026-12-06
 
 - Print and cut works on the original Cameo: the mark search now starts 5 mm before the black square. Starting at the page corner made the Cameo give up at once ("didn't find the registration marks"). A pen test on a printed sheet lines up with the print.

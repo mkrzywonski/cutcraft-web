@@ -12,6 +12,8 @@ For text, save an outlined copy from your design editor. Keep the editable origi
 
 Pictures use their recorded resolution, or 96 DPI when none is supplied. Very small pictures start at one inch on their longest edge; oversized pictures fit the mat. Change their size in Cut Preview.
 
+On a phone, tap Menu for the same choices, arranged as cards; tap a card to open it, which closes the one that was open. Tap a view along the bottom to leave the menu. **Open a design** has Library…, Recent designs… and Open file…. **This design** has saving, replacing the artwork and History…. **Cutters and supplies** has the cutters, materials, mats and fonts. **Download to this device**, **View and units**, **Help** and **Settings** hold the rest. Undo, Redo, Test Cut and Cut are at the top of the screen, and the views are always along the bottom.
+
 ## Review Issues and Info
 
 Make cut-ready runs when a design opens. Issues describe decisions or problems that must be resolved before cutting. Read each card and choose the treatment you intend. Show me identifies the affected artwork. Info explains automatic preparation changes and offers alternatives where available.
@@ -20,7 +22,7 @@ Undo reverses a decision; Clear answers removes the preparation answers. Run aga
 
 ## Compare artwork and cut lines
 
-Side by side shows the source artwork and the cut lines together. Overlay draws cut lines over the source. These views share zoom and pan. Use the toolbar zoom controls or Fit in window to inspect the result.
+Side by side shows the source artwork and the cut lines together. Overlay draws cut lines over the source. These views share zoom and pan. Use the toolbar zoom controls or Fit in window to inspect the result. On a phone, pinch to zoom, drag to move around, and double-tap to fit the artwork to the view again.
 
 Cut Preview shows the physical mat. Here the size controls change the design size rather than zooming the mat. The right panel is available in all three views.
 
@@ -100,24 +102,25 @@ or layering marks are cut. If you turn Print and cut on for a design without reg
 
 File > Save to Library asks for a name and library folder the first time. Later saves update that project. Save to Library As creates a new library project. If someone else has saved a newer revision, your edits remain available: choose Save As to preserve them separately, or Reload to use the saved version.
 
-A session draft keeps unfinished work on the server, but a named library project is the way to retain a design deliberately. File > Download > Project saves a .cutcraft copy through your browser. The same menu downloads a Cut Preview SVG or PNG, a cut plan, or a cutter file for inspection. Downloading does not send anything to the cutter.
+A session draft keeps unfinished work on the server, but a named library project is the way to retain a design deliberately. File > Download > Project saves a .cutcraft copy through your browser. The same menu downloads the original design file. Downloading does not send anything to the cutter.
 
 Uploaded designs, session drafts and library projects are server files. They are not the same as the original source files on your computer. Replace artwork from file requires uploading the new source; a browser cannot watch the original file for changes.
 
 ## Library, Cutters and Settings
 
-The Library, Cutters and Settings screens replace the workspace until you choose ‹ Workspace. Their
-buttons at the top switch between them. On a phone they fill the screen; Menu and Stop stay
-available.
+The Library, Cutters and Settings screens replace the workspace. To go back, choose Side by side,
+Overlay or Cut Preview in the toolbar; while a cut runs, any of them returns to the cut screen. On a
+phone the screens fill the view: tap any view along the bottom to go back to your
+design, or to the cut screen while a cut runs. Stop stays available.
 
 - **Library** (File > Library…): folders, search across every project, and sorting by name, last
   cut or newest. Choose a project to see its details. From there you can open it in the
   workspace, rename it, change its notes, move it to another folder, download its files or delete
   it. Deleted projects stay in Recently deleted for 30 days and can be restored to their folder.
-- **Cutters** (Cut > Cutters and queue…): each cutter's state, the cut in progress with Pause
+- **Cutters** (Edit > Cutters…, or Cut > Cutters and queue…): each cutter's state, the cut in progress with Pause
   and Stop, who is next, and the queue. Remove takes a cut out of the queue; Done with this cutter
   gives the next person their turn. Cuts are started only from the Cut and Test Cut screens.
-- **Settings** (Settings at the top right): your account and password, users (admins), AI tool
+- **Settings** (Edit > Settings…, or Settings at the top right): your account and password, users (admins), AI tool
   keys, the library backup (admins) and the version. Before anyone has an account, Settings
   offers to add the first user, who becomes the admin.
 

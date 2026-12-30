@@ -13,7 +13,7 @@ Claude builds M5 on `claude/m5` (developer, 2026-12-01). It starts from the fina
 
 - **0.26.0:** the phone arrangement on top of M4.
   - One full-screen view at a time (Artwork, Cut lines, Overlay, Preview, Controls), with thumb-sized tabs.
-  - Menu holds the desktop menus. A large red Stop shows while a cut runs.
+  - Menu holds the desktop menus, as full-screen cards since 0.31.0. A large red Stop shows while a cut runs.
   - Tapping a field opens the iOS keyboard.
 - **0.26.1:** the window-size rule (#215). `/` always opens the workspace.
 - **0.27.1:** a sideways phone's Cut Preview gets about twice the height; the 360 px top bar fits; the Preview key is drawn.

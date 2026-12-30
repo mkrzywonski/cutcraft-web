@@ -1,6 +1,21 @@
 use crate::{Desktop, list, text};
 use egui::{Key, Modifiers, Ui};
 use serde_json::json;
+
+/// The files a design can be downloaded as; `None` separates the design from what is cut.
+pub const DOWNLOADS: [(&str, &str); 2] = [
+    ("project", "Project (.cutcraft)"),
+    ("original", "Original design"),
+];
+/// Help dialogs, titled as their menu items; the manual follows them.
+pub const HELP: [(&str, &str); 5] = [
+    ("design-help", "How to save designs for cutting"),
+    ("troubleshooting", "Troubleshooting"),
+    ("ai-help", "Set up AI tools"),
+    ("problem-report", "Problem report…"),
+    ("about", "About CutCraft"),
+];
+
 impl Desktop {
     pub fn menus(&mut self, ui: &mut Ui) {
         egui::MenuBar::new().ui(ui, |ui| {
@@ -40,18 +55,8 @@ impl Desktop {
                     ui.close();
                 }
                 let download = ui.menu_button("Download", |ui| {
-                    for (kind, label) in [
-                        ("project", "Project (.cutcraft)"),
-                        ("original", "Original design"),
-                        ("", ""),
-                        ("preview-svg", "Cut Preview SVG"),
-                        ("preview-png", "Cut Preview PNG"),
-                        ("cutter-file", "Cutter file (inspection only)"),
-                        ("plan", "Cut plan"),
-                    ] {
-                        if kind.is_empty() {
-                            ui.separator();
-                        } else if self.menu_item(ui, label, self.has_design()) {
+                    for (kind, label) in DOWNLOADS {
+                        if self.menu_item(ui, label, self.has_design()) {
                             self.send("download", json!({"kind":kind}));
                             ui.close();
                         }
@@ -90,6 +95,14 @@ impl Desktop {
                         ui.close();
                     }
                 }
+                if self.menu_item(ui, "Cutters…", true) {
+                    self.open_page(crate::pages::Page::Cutters);
+                    ui.close();
+                }
+                if self.menu_item(ui, "Settings…", true) {
+                    self.open_page(crate::pages::Page::Settings);
+                    ui.close();
+                }
                 if self.menu_item(ui, "AI connection…", true) {
                     self.open_page(crate::pages::Page::Settings);
                     ui.close();
@@ -125,30 +138,14 @@ impl Desktop {
                 }
                 ui.separator();
                 let zoom = self.view_controls_enabled();
-                let mat = self.screen() == "mat";
-                if self.menu_item(ui, if mat { "Make design bigger" } else { "Zoom in" }, zoom) {
+                let [bigger, smaller, fit] = self.zoom_labels();
+                if self.menu_item(ui, bigger, zoom) {
                     self.zoom_view(true);
                 }
-                if self.menu_item(
-                    ui,
-                    if mat {
-                        "Make design smaller"
-                    } else {
-                        "Zoom out"
-                    },
-                    zoom,
-                ) {
+                if self.menu_item(ui, smaller, zoom) {
                     self.zoom_view(false);
                 }
-                if self.menu_item(
-                    ui,
-                    if mat {
-                        "Fit design to mat"
-                    } else {
-                        "Fit in window"
-                    },
-                    zoom,
-                ) {
+                if self.menu_item(ui, fit, zoom) {
                     self.fit_view();
                 }
                 ui.checkbox(&mut self.tool_motion, "Show moves between cuts");
@@ -167,7 +164,7 @@ impl Desktop {
                     ui.close();
                 }
                 if self.menu_item(ui, "Reset panel layout", true) {
-                    self.command("settings.panel", json!({"order":[],"locked":[],"open":{}}));
+                    self.reset_panel_layout();
                 }
             });
             self.record("Menu View", &menu.response);
@@ -196,13 +193,7 @@ impl Desktop {
             });
             self.record("Menu Cut", &menu.response);
             let menu = ui.menu_button("Help", |ui| {
-                for (kind, label) in [
-                    ("design-help", "How to save designs for cutting"),
-                    ("troubleshooting", "Troubleshooting"),
-                    ("ai-help", "Set up AI tools"),
-                    ("problem-report", "Problem report…"),
-                    ("about", "About CutCraft"),
-                ] {
+                for (kind, label) in HELP {
                     if self.menu_item(ui, label, true) {
                         self.open_dialog(kind, label);
                         ui.close();
@@ -235,9 +226,26 @@ impl Desktop {
             });
         });
     }
-    fn menu_item(&mut self, ui: &mut Ui, label: &str, enabled: bool) -> bool {
+    pub fn reset_panel_layout(&mut self) {
+        self.command("settings.panel", json!({"order":[],"locked":[],"open":{}}));
+    }
+    /// On the mat the size controls change the design, not the view.
+    fn zoom_labels(&self) -> [&'static str; 3] {
+        if self.screen() == "mat" {
+            [
+                "Make design bigger",
+                "Make design smaller",
+                "Fit design to mat",
+            ]
+        } else {
+            ["Zoom in", "Zoom out", "Fit in window"]
+        }
+    }
+    pub fn menu_item(&mut self, ui: &mut Ui, label: &str, enabled: bool) -> bool {
         let mut button = egui::Button::new(label);
-        if let Some(shortcut) = menu_shortcut(label) {
+        if !self.phone
+            && let Some(shortcut) = menu_shortcut(label)
+        {
             button = button.shortcut_text(ui.ctx().format_shortcut(&shortcut));
         }
         let response = ui.add_enabled(enabled, button);
@@ -285,13 +293,16 @@ impl Desktop {
                 self.history_tools(ui);
             }
             crate::chrome::divider(ui);
+            // From the Library, Cutters or Settings these lead back, even while a cut runs.
+            let views = self.page.is_some() || !self.cut_busy();
             if layout.compact {
                 let icon = match self.screen() {
                     "overlay" => Icon::Overlay,
                     "mat" => Icon::Mat,
                     _ => Icon::SideBySide,
                 };
-                let view = crate::chrome::tool(ui, icon, "", "Choose view", true, !self.cut_busy());
+                let view =
+                    crate::chrome::tool(ui, icon, "", "Choose view", self.page.is_none(), views);
                 self.record("Choose view", &view);
                 egui::Popup::menu(&view).show(|ui| {
                     for (screen, label) in [
@@ -299,8 +310,8 @@ impl Desktop {
                         ("overlay", "Overlay"),
                         ("mat", "Cut Preview"),
                     ] {
-                        if self.button(ui, label, !self.cut_busy()) {
-                            self.command("view.show", json!({"screen":screen}));
+                        if self.button(ui, label, views) {
+                            self.show_view(screen);
                             ui.close();
                         }
                     }
@@ -316,10 +327,10 @@ impl Desktop {
                         icon,
                         if layout.labels { label } else { "" },
                         label,
-                        self.screen() == screen,
-                        !self.cut_busy(),
+                        self.page.is_none() && self.screen() == screen,
+                        views,
                     ) {
-                        self.command("view.show", json!({"screen":screen}));
+                        self.show_view(screen);
                     }
                 }
             }
@@ -363,8 +374,12 @@ impl Desktop {
                 }
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let cut = self.screen() == "cut";
-                let test = self.screen() == "test-cut";
+                let page = self.page.is_some();
+                let on_cut = self.screen() == "cut";
+                let on_test = self.screen() == "test-cut";
+                // From another screen these return to the cut screen instead of leaving it.
+                let cut = on_cut && !page;
+                let test = on_test && !page;
                 if self.cut_busy() {
                     if self.tool(ui, Icon::Stop, "Stop", "Stop now", false, true) {
                         self.send("cutter", json!({"id":self.cutter,"action":"stop"}));
@@ -377,10 +392,12 @@ impl Desktop {
                     if cut { "Exit" } else { "Cut" },
                     "Cut",
                     cut,
-                    self.ready() || cut,
+                    self.ready() || on_cut,
                 ) {
                     if cut {
                         self.command("view.show", json!({"screen":"mat"}));
+                    } else if on_cut {
+                        self.page = None;
                     } else {
                         self.enter_cut(false);
                     }
@@ -395,12 +412,24 @@ impl Desktop {
                 ) {
                     if test {
                         self.command("view.show", json!({"screen":"mat"}));
+                    } else if on_test {
+                        self.page = None;
                     } else {
                         self.enter_cut(true);
                     }
                 }
             });
         });
+    }
+    /// Shows a workspace view. From another screen it may only need to return to the one already
+    /// there; while a cut runs, that is the cut screen.
+    fn show_view(&mut self, screen: &str) {
+        if self.page.is_some() && (self.cut_busy() || !self.has_design() || self.screen() == screen)
+        {
+            self.page = None;
+        } else {
+            self.command("view.show", json!({"screen":screen}));
+        }
     }
     fn history_tools(&mut self, ui: &mut Ui) {
         use crate::chrome::Icon;
@@ -489,17 +518,36 @@ impl Desktop {
         }
     }
     pub fn enter_cut(&mut self, test: bool) {
-        if self.cutter.is_empty()
-            && let Some(c) = list(&self.remote.state["cutters"]).first()
-        {
-            self.cutter = text(&c["id"]).into();
-        }
+        self.choose_cutter();
         self.command(
             "view.show",
             json!({"screen":if test{"test-cut"}else{"cut"}}),
         );
 
         self.send("select-cutter", json!({"cutter":self.cutter}));
+    }
+    /// Without a choice in this window yet: the cutter this browser used last, else the first one.
+    fn choose_cutter(&mut self) {
+        if !self.cutter.is_empty() {
+            return;
+        }
+        let cutters = list(&self.remote.state["cutters"]);
+        let last = &self.remote.preferences["cutter"];
+        if let Some(c) = cutters
+            .iter()
+            .find(|c| c["id"] == *last)
+            .or_else(|| cutters.first())
+        {
+            self.cutter = text(&c["id"]).into();
+        }
+    }
+    /// The name of another design whose prepared cut this idle cutter still holds. The cut screen
+    /// never draws it: it would look like the open design.
+    fn other_designs_cut(&self) -> Option<String> {
+        let copy = &self.remote.cut_preview["copy"];
+        let design = self.remote.snapshot.design.as_ref()?;
+        (!self.cut_busy() && !copy.is_null() && copy["source_sha256"] != design.source_sha256)
+            .then(|| text(&copy["name"]).to_owned())
     }
     pub fn cut_busy(&self) -> bool {
         list(&self.remote.state["cutters"]).iter().any(|c| {
@@ -576,7 +624,7 @@ impl Desktop {
             self.zoom = (self.zoom * if bigger { 1.25 } else { 1. / 1.25 }).clamp(0.1, 50.);
         }
     }
-    fn fit_view(&mut self) {
+    pub fn fit_view(&mut self) {
         if !self.view_controls_enabled() {
             return;
         }
@@ -596,14 +644,7 @@ impl Desktop {
     fn cut_controls(&mut self, ui: &mut Ui, test: bool) {
         ui.heading(if test { "Test Cut" } else { "Cut" });
         let cutters = list(&self.remote.state["cutters"]);
-        if self.cutter.is_empty() {
-            self.cutter = text(&self.remote.preferences["cutter"]).into();
-            if self.cutter.is_empty()
-                && let Some(c) = cutters.first()
-            {
-                self.cutter = text(&c["id"]).into();
-            }
-        }
+        self.choose_cutter();
         let before = self.cutter.clone();
         let name = cutters
             .iter()
@@ -631,7 +672,13 @@ impl Desktop {
             .unwrap_or_default();
         let v = cutter["view"].clone();
         ui.separator();
-        let preview = self.remote.cut_preview.clone();
+        let other = self.other_designs_cut();
+        let held = self.remote.cut_preview["copy"]["id"].clone();
+        let preview = if other.is_some() {
+            serde_json::Value::Null
+        } else {
+            self.remote.cut_preview.clone()
+        };
         let busy = self.cut_busy();
         let uncertain = !self.remote.start_recovery.is_null();
         if !busy {
@@ -693,7 +740,14 @@ impl Desktop {
                     || copy["source_sha256"] != design.source_sha256
                     || copy["incarnation"] != self.remote.snapshot.incarnation)
         });
-        let cancelled = v["turn"]["review_cancelled"] == true;
+        let cancelled = other.is_none() && v["turn"]["review_cancelled"] == true;
+        if let Some(name) = &other {
+            ui.label(if v["turn"]["job"]["job_id"] == held {
+                format!("This cutter still has a cut prepared from “{name}”. Preparing this design replaces it.")
+            } else {
+                format!("A cut prepared from “{name}” is still waiting for this cutter.")
+            });
+        }
         if (changed || cancelled) && !busy {
             ui.strong(if changed {
                 "Settings changed since this cut was prepared"
@@ -1033,7 +1087,8 @@ impl Desktop {
         } else {
             None
         };
-        let unprepared = !self.cut_busy() && self.remote.cut_preview["copy"].is_null();
+        let unprepared = !self.cut_busy()
+            && (self.remote.cut_preview["copy"].is_null() || self.other_designs_cut().is_some());
         self.remote.geometry = if unprepared {
             saved.clone()
         } else if self.cut_busy()
@@ -1155,6 +1210,69 @@ mod interaction_tests {
                 );
             }
             assert!(!desktop.unprepared_cut_preview);
+        }
+    }
+
+    #[test]
+    fn the_cut_screen_never_draws_another_designs_prepared_cut() {
+        for (source, job, own) in [
+            ("open", "copy-1", true),
+            ("other", "copy-1", false),
+            ("other", "copy-2", false),
+        ] {
+            let mut desktop = Desktop {
+                cutter: "cameo".into(),
+                ..Default::default()
+            };
+            desktop.remote.connected = true;
+            desktop.remote.snapshot.ui.screen = "cut".into();
+            desktop.remote.snapshot.design = Some(cutcraft_web_protocol::DesignView {
+                source_sha256: "open".into(),
+                ..Default::default()
+            });
+            desktop.remote.cut_preview = json!({"copy":{"id":"copy-1","name":"Stickers","source_sha256":source,"project_revision":0,"incarnation":""},"geometry":{"id":"prepared"},"steps":["Load the stickers"]});
+            // Everything else Start needs is in place.
+            desktop.remote.state = json!({"cutters":[{"id":"cameo","view":{"activity":"idle","online":true,"mat_loaded":true,"mat":{"state":"fresh"},"turn":{"job":{"job_id":job},"review_cancelled":true}}}]});
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1280., 900.),
+                    )),
+                    ..Default::default()
+                },
+                |ui| desktop.cutting(ui),
+            );
+            output.textures_delta.clear();
+            let shows = |words: &str| {
+                output.shapes.iter().any(
+                    |s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().contains(words)),
+                )
+            };
+            assert_eq!(shows("Load the stickers"), own);
+            assert_eq!(shows("Not prepared"), !own);
+            assert_eq!(shows("review was cancelled"), own);
+            assert_eq!(shows("“Stickers”. Preparing"), !own && job == "copy-1");
+            assert_eq!(shows("“Stickers” is still waiting"), job == "copy-2");
+            assert_eq!(desktop.controls.contains_key("Cut this sheet"), !own);
+        }
+    }
+
+    #[test]
+    fn cut_uses_the_cutter_this_browser_used_last() {
+        for (last, expected) in [
+            (json!("cameo"), "cameo"),
+            (json!("gone"), "practice"),
+            (json!(null), "practice"),
+        ] {
+            let mut desktop = Desktop::default();
+            desktop.remote.state = json!({"cutters":[{"id":"practice"},{"id":"cameo"}]});
+            desktop.remote.preferences = json!({"cutter":last});
+            desktop.enter_cut(false);
+            assert_eq!(desktop.cutter, expected);
+            let sent = desktop.intents.last().unwrap();
+            assert_eq!(sent.params["cutter"], expected);
         }
     }
 

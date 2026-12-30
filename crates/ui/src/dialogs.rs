@@ -9,7 +9,12 @@ impl Desktop {
         let mut open = true;
         let mut done = false;
         let id = egui::Id::new(("dialog", d.kind.as_str()));
-        let modal=egui::Modal::new(id)
+        let mut area = egui::Modal::default_area(id);
+        if self.phone && matches!(d.kind.as_str(), "folder" | "save" | "dimension") {
+            // Near the top, clear of the on-screen keyboard.
+            area = area.anchor(egui::Align2::CENTER_TOP, egui::vec2(0., 16.));
+        }
+        let modal=egui::Modal::new(id).area(area)
             .frame(egui::Frame::window(&ctx.style_of(ctx.theme())).inner_margin(20)).show(ctx,|ui|{
                 ui.set_width(620_f32.min(ctx.content_rect().width()-60.));
                 if matches!(d.kind.as_str(), "materials"|"mats"|"material-edit"|"mat-edit"|"fonts"|"uploads") { ui.set_height((ctx.content_rect().height()-100.).clamp(200.,760.)); }
@@ -19,10 +24,12 @@ impl Desktop {
                     ui.horizontal(|ui|{ui.strong("Cutter active");if self.button(ui,"Stop now",true){self.send("cutter",json!({"id":self.cutter,"action":"stop"}));}});
                 }
                 ui.separator();
-                if self.remote.result.get("error_code").is_some() && !self.remote.message.is_empty() {ui.colored_label(egui::Color32::RED,&self.remote.message);}
+                if self.refused() {ui.colored_label(egui::Color32::RED,&self.remote.message);}
                 let editor=matches!(d.kind.as_str(),"material-edit"|"mat-edit");
                 let body_height=if editor {ui.available_height()-ui.spacing().interact_size.y-18.} else {ctx.content_rect().height()-150.};
-                egui::ScrollArea::vertical().max_height(body_height.max(80.)).show(ui,|ui|{
+                // Room for the whole body when it grows, for example by a refusal above it.
+                let grows=!matches!(d.kind.as_str(),"materials"|"mats"|"material-edit"|"mat-edit"|"fonts"|"uploads");
+                egui::ScrollArea::vertical().max_height(body_height.max(80.)).min_scrolled_height(if grows {body_height.max(80.)} else {64.}).show(ui,|ui|{
                     match d.kind.as_str(){
                         "materials"|"mats"=>self.library_dialog(ui,&mut d),
                         "material-edit"|"mat-edit"=>{self.editor(ui,&mut d);},
@@ -41,6 +48,7 @@ impl Desktop {
                             if parsed.is_none(){ui.label("Enter a positive length.");}
                             if self.button(ui,"Cancel",true){done=true;}
                         },
+                        "folder"=>done=self.folder_dialog(ui,&mut d),
                         "save"=>{string_field(ui,"Name",&mut d.value["name"]);string_field(ui,"Folder (optional, / separated)",&mut d.value["folder"]);ui.horizontal(|ui|{if self.button(ui,"Save project",!self.remote.pending){let folder:Vec<_>=text(&d.value["folder"]).split('/').filter(|s|!s.is_empty()).collect();self.send("save",json!({"as":{"name":d.value["name"],"folder":folder},"close_after":self.close_after_save}));}
 if self.button(ui,"Cancel",true){done=true;}});},
                         "fonts"=>{
@@ -171,6 +179,9 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
         }
         if !open || (done && self.dialog.is_none()) {
             self.close_after_save = false;
+        }
+        if (!open || done) && d.kind == "folder" {
+            self.settle();
         }
         if open && !done && self.dialog.is_none() {
             self.dialog = Some(d);

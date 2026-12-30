@@ -1,6 +1,6 @@
 //! Phone arrangement (M5 proof of concept). A narrow window shows one full-screen view at a time:
 //! the artwork, the cut lines, Overlay, Cut Preview or the Controls panel, chosen with
-//! thumb-sized tabs at the bottom. The menus fold into a menu row, and Stop is always a large red
+//! thumb-sized tabs at the bottom. Menu fills the screen with cards (`phone_menu`), and Stop is always a large red
 //! button at the top while a cut runs. Every view and control is the desktop's own; only the
 //! arrangement changes, so the phone keeps every capability.
 use crate::Desktop;
@@ -32,6 +32,64 @@ const TOP_HEIGHT: f32 = 44.;
 /// Below this height the design line joins the top bar and Cut Preview drops its key.
 const SHORT: f32 = 600.;
 
+/// Recognises a finger's double tap. egui's own double click is made for a mouse: both clicks within
+/// 6 points and 0.3 seconds, which fingers often miss.
+#[derive(Clone, Debug, Default)]
+pub struct Taps {
+    /// Where and when the finger went down, and whether it has since slid or become a pinch.
+    down: Option<(egui::Pos2, f64, bool)>,
+    /// Where the previous tap was and when it ended.
+    last: Option<(egui::Pos2, f64)>,
+}
+
+impl Taps {
+    /// How far a finger may slide and still tap.
+    const SLIDE: f32 = 16.;
+    /// How far apart the two taps may land.
+    const APART: f32 = 48.;
+    /// The longest tap, and the longest pause between two, in seconds.
+    const HOLD: f64 = 0.5;
+    const PAUSE: f64 = 0.4;
+
+    /// Call once a frame with the touched area; true when a second tap has just ended.
+    pub fn double(&mut self, area: &egui::Response) -> bool {
+        let (now, at, origin, start, pinch) = area.ctx.input(|i| {
+            (
+                i.time,
+                i.pointer.interact_pos(),
+                i.pointer.press_origin(),
+                i.pointer.press_start_time(),
+                i.multi_touch().is_some(),
+            )
+        });
+        if area.is_pointer_button_down_on() && origin.is_some() {
+            let (from, _, spoiled) =
+                self.down
+                    .get_or_insert((origin.unwrap_or_default(), start.unwrap_or(now), false));
+            *spoiled |= pinch || at.is_some_and(|at| at.distance(*from) > Self::SLIDE);
+            return false;
+        }
+        let down = self.down.take();
+        if !area.clicked() && !area.drag_stopped() {
+            return false;
+        }
+        // A tap shorter than a frame is only seen once it has ended.
+        let Some((from, start, spoiled)) = down.or(at.map(|at| (at, now, false))) else {
+            return false;
+        };
+        let slid = at.is_some_and(|at| at.distance(from) > Self::SLIDE);
+        if spoiled || slid || now - start > Self::HOLD {
+            self.last = None;
+            return false;
+        }
+        let second = self.last.is_some_and(|(before, ended)| {
+            before.distance(from) <= Self::APART && start - ended <= Self::PAUSE
+        });
+        self.last = (!second).then_some((from, now));
+        second
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PhoneTab {
     #[default]
@@ -49,26 +107,28 @@ impl Desktop {
         let status = !self.remote.connected
             || self.remote.pending
             || self.remote.snapshot.busy.is_some()
-            || !self.remote.message.is_empty();
-        if self.page.is_some() {
-            // Library, Cutters and Settings: the Menu and Stop stay; the screen takes the rest.
+            || self.has_message();
+        // The menu has no bar of its own; Stop still shows over it.
+        if !self.phone_menu {
             egui::Panel::top("phone-top").show(root, |ui| self.phone_top(ui, cutting));
-            if status {
-                egui::Panel::bottom("phone-status").show(root, |ui| self.status(ui));
-            }
-            egui::CentralPanel::default().show(root, |ui| self.page_view(ui));
-            return;
+        } else if self.cut_busy() {
+            egui::Panel::top("phone-top").show(root, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                    self.phone_stop(ui);
+                });
+            });
         }
-        egui::Panel::top("phone-top").show(root, |ui| self.phone_top(ui, cutting));
-        // The cut screens are one view: the mat with the cut steps beside or under it.
-        if !cutting && self.has_design() {
-            egui::Panel::bottom("phone-tabs").show(root, |ui| self.phone_tabs(ui));
-        }
+        egui::Panel::bottom("phone-tabs").show(root, |ui| self.phone_tabs(ui, cutting));
         if status {
             egui::Panel::bottom("phone-status").show(root, |ui| self.status(ui));
         }
         egui::CentralPanel::default().show(root, |ui| {
-            if cutting {
+            if self.phone_menu {
+                self.phone_menu_view(ui);
+            } else if self.page.is_some() {
+                self.page_view(ui);
+            } else if cutting {
+                // One view: the mat with the cut steps beside or under it.
                 self.cutting(ui);
             } else if self.has_design() && self.phone_tab == PhoneTab::Controls {
                 self.panel(ui);
@@ -85,6 +145,32 @@ impl Desktop {
         );
         self.record(id, &r);
         r.clicked()
+    }
+
+    /// Stop is never folded away and never waits behind other work.
+    fn phone_stop(&mut self, ui: &mut Ui) {
+        let stop = ui.add(
+            egui::Button::new(
+                RichText::new("STOP")
+                    .strong()
+                    .size(18.)
+                    .color(Color32::WHITE),
+            )
+            .fill(Color32::from_rgb(200, 30, 30))
+            .min_size(vec2(120., TOP_HEIGHT)),
+        );
+        self.record("Phone stop", &stop);
+        if stop.clicked() {
+            self.send("cutter", json!({"id":self.cutter,"action":"stop"}));
+        }
+    }
+
+    fn phone_menu_button(&mut self, ui: &mut Ui) {
+        let menu = ui.add(egui::Button::new("Menu").min_size(vec2(TOP_HEIGHT * 1.4, TOP_HEIGHT)));
+        self.record("Phone menu", &menu);
+        if menu.clicked() {
+            self.phone_menu = true;
+        }
     }
 
     fn phone_top(&mut self, ui: &mut Ui, cutting: bool) {
@@ -112,14 +198,7 @@ impl Desktop {
                 ui.spacing_mut().item_spacing.x = 4.;
                 ui.spacing_mut().button_padding.x = 8.;
             }
-            let menu = ui.add(
-                egui::Button::selectable(self.phone_menu, "Menu")
-                    .min_size(vec2(TOP_HEIGHT * 1.4, TOP_HEIGHT)),
-            );
-            self.record("Phone menu", &menu);
-            if menu.clicked() {
-                self.phone_menu = !self.phone_menu;
-            }
+            self.phone_menu_button(ui);
             if !cutting && self.page.is_none() {
                 let undo = self.enabled("history.undo");
                 if self.phone_button(ui, "Undo", "Phone undo", undo) {
@@ -132,21 +211,7 @@ impl Desktop {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.cut_busy() {
-                    // Stop is never folded away and never waits behind other work.
-                    let stop = ui.add(
-                        egui::Button::new(
-                            RichText::new("STOP")
-                                .strong()
-                                .size(18.)
-                                .color(Color32::WHITE),
-                        )
-                        .fill(Color32::from_rgb(200, 30, 30))
-                        .min_size(vec2(120., TOP_HEIGHT)),
-                    );
-                    self.record("Phone stop", &stop);
-                    if stop.clicked() {
-                        self.send("cutter", json!({"id":self.cutter,"action":"stop"}));
-                    }
+                    self.phone_stop(ui);
                 } else if self.page.is_some() {
                 } else if cutting {
                     if self.phone_button(ui, "Exit", "Phone exit", true) {
@@ -170,17 +235,29 @@ impl Desktop {
                 }
             });
         });
-        if self.phone_menu {
-            // The desktop's own menus, every item, on a row of thumb-sized entries.
-            ui.separator();
-            self.menus(ui);
-        }
         if !short && let Some(line) = line {
             ui.add(egui::Label::new(RichText::new(line).weak()).truncate());
         }
     }
 
-    fn phone_tabs(&mut self, ui: &mut Ui) {
+    /// Shows a view, from wherever the phone is: the menu, the Library, Cutters, Settings or a cut
+    /// screen. While a cut runs its screen is the only view, so a tab returns to that.
+    fn show_tab(&mut self, tab: PhoneTab, cutting: bool) {
+        self.phone_menu = false;
+        self.page = None;
+        if cutting && self.cut_busy() {
+            return;
+        }
+        self.phone_tab = tab;
+        if cutting {
+            self.command("view.show", json!({"screen":"mat"}));
+        }
+    }
+
+    /// The tabs are always there (developer, 2026-12-30). One is highlighted only while its view shows.
+    fn phone_tabs(&mut self, ui: &mut Ui, cutting: bool) {
+        let covered = self.phone_menu || self.page.is_some();
+        let enabled = covered || !(cutting && self.cut_busy());
         let issues = self.remote.snapshot.design.as_ref().map_or(0, |d| d.issues);
         let controls = if issues > 0 {
             format!("Controls ({issues})")
@@ -206,16 +283,18 @@ impl Desktop {
         };
         ui.horizontal(|ui| {
             for (tab, label) in tabs {
-                let r = ui.add_sized(
-                    [width, height],
-                    egui::Button::selectable(
-                        self.phone_tab == tab,
-                        RichText::new(&label).size(13.),
-                    ),
-                );
+                let shown = !covered && !cutting && self.phone_tab == tab;
+                let r = ui
+                    .add_enabled_ui(enabled, |ui| {
+                        ui.add_sized(
+                            [width, height],
+                            egui::Button::selectable(shown, RichText::new(&label).size(13.)),
+                        )
+                    })
+                    .inner;
                 self.record(&format!("Phone tab {label}"), &r);
                 if r.clicked() {
-                    self.phone_tab = tab;
+                    self.show_tab(tab, cutting);
                 }
             }
         });
@@ -249,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn the_cut_screen_shows_the_mat_and_the_cut_steps_together_without_tabs() {
+    fn the_cut_screen_shows_the_mat_and_the_cut_steps_together_above_the_tabs() {
         for (width, height) in [(393., 852.), (852., 393.)] {
             let mut desktop = Desktop::default();
             desktop.remote.connected = true;
@@ -262,7 +341,7 @@ mod tests {
             );
             assert!(controls.iter().any(|c| c == "Start"), "{controls:?}");
             assert!(
-                !controls.iter().any(|c| c.starts_with("Phone tab")),
+                controls.iter().any(|c| c == "Phone tab Overlay"),
                 "{controls:?}"
             );
         }

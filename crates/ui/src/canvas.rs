@@ -349,6 +349,9 @@ impl Desktop {
                 artwork_interacting = true;
                 self.pan += ui.input(|i| i.pointer.delta());
             }
+            if self.phone && self.taps.double(&response) {
+                self.fit_view();
+            }
             if response.hovered() {
                 let (mut scroll, shift, zoom, pointer) = ui.input(|i| {
                     (
