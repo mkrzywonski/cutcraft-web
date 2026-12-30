@@ -501,6 +501,26 @@ mod tests {
     }
 
     #[test]
+    fn a_tap_opens_a_preset_and_large_screens_replace_the_menu() {
+        let mut phone = Phone::new(false, 360., 740.);
+        phone.desktop.remote.snapshot.ui.materials = vec![json!({"name":"Card stock"})];
+        phone.open_card(Card::Supplies);
+        phone.tap("Materials…");
+        assert!(!phone.desktop.phone_menu && !phone.shows("Close dialog"));
+        phone.tap("Preset Card stock");
+        let editor = phone.desktop.dialog.as_ref().unwrap();
+        assert_eq!(editor.kind, "material-edit");
+        assert_eq!(editor.original.as_deref(), Some("Card stock"));
+        phone.tap("Cancel edit");
+        assert_eq!(phone.desktop.dialog.as_ref().unwrap().kind, "materials");
+        for label in TABS {
+            assert!(phone.shows(&format!("Phone tab {label}")), "{label}");
+        }
+        phone.tap("Phone tab Overlay");
+        assert!(phone.desktop.dialog.is_none());
+    }
+
+    #[test]
     fn items_that_need_a_design_are_shown_but_do_nothing_without_one() {
         let mut phone = Phone::new(false, 360., 740.);
         phone.tap("Menu card This design");

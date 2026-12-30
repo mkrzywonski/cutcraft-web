@@ -1,17 +1,38 @@
 use crate::{Desktop, Dialog, list, number, text};
 use egui::{Context, Ui};
 use serde_json::{Value, json};
-/// Lists and editors that fill a phone's screen, like its pages (developer, 2026-12-30).
-const FILLING: [&str; 5] = ["materials", "mats", "material-edit", "mat-edit", "fonts"];
+/// Long lists and editors, which take a computer window's full height.
+const TALL: [&str; 6] = [
+    "materials",
+    "mats",
+    "material-edit",
+    "mat-edit",
+    "fonts",
+    "uploads",
+];
+/// Others that fill a phone's screen with those, like its pages (developer, 2026-12-30). Questions
+/// and one-field dialogs still float.
+const PAGES: [&str; 11] = [
+    "preferences",
+    "history",
+    "cut-history",
+    "template",
+    "problem-report",
+    "about",
+    "manual",
+    "font-licences",
+    "troubleshooting",
+    "ai-help",
+    "design-help",
+];
+pub fn fills_phone(kind: &str) -> bool {
+    TALL.contains(&kind) || PAGES.contains(&kind)
+}
 
 impl Desktop {
     /// Whether the open dialog is one that fills the phone's screen instead of floating.
     pub fn dialog_fills(&self) -> bool {
-        self.phone
-            && self
-                .dialog
-                .as_ref()
-                .is_some_and(|d| FILLING.contains(&d.kind.as_str()))
+        self.phone && self.dialog.as_ref().is_some_and(|d| fills_phone(&d.kind))
     }
     /// Draws such a dialog between the phone's top bar and its tabs.
     pub fn dialog_page(&mut self, ui: &mut Ui) {
@@ -50,7 +71,7 @@ impl Desktop {
             .frame(egui::Frame::window(&ctx.style_of(ctx.theme())).inner_margin(20))
             .show(ctx, |ui| {
                 ui.set_width(620_f32.min(ctx.content_rect().width() - 60.));
-                if FILLING.contains(&d.kind.as_str()) || d.kind == "uploads" {
+                if TALL.contains(&d.kind.as_str()) {
                     ui.set_height((ctx.content_rect().height() - 100.).clamp(200., 760.));
                 }
                 self.dialog_contents(ui, &mut d, false)
@@ -198,8 +219,8 @@ if self.button(ui,"Cancel",true){done=true;}});},
                         },
                         "font-remove"=>{
                             ui.label(format!("Remove {} for everyone? Saved letter shapes are kept; new imports needing this font may require a substitute.",text(&d.value["name"])));
-                            if self.button(ui,"Remove font",!self.remote.pending){self.send("font-remove",json!({"id":d.value["id"]}));done=true;}
-                            if self.button(ui,"Keep font",true){done=true;}
+                            if self.button(ui,"Remove font",!self.remote.pending){self.send("font-remove",json!({"id":d.value["id"]}));if self.phone{self.open_dialog("fonts","Fonts");}done=true;}
+                            if self.button(ui,"Keep font",true){if self.phone{self.open_dialog("fonts","Fonts");}done=true;}
                         },
                         "problem-report"=>{
                             ui.label("Download a report for the selected cutter with the app and engine versions, platform, cutter state, your plan reference and latest 50 cut outcomes.");
@@ -308,11 +329,16 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
         let field = crate::line(ui, &mut d.search).hint_text("Search by name");
         let r = ui.add(field);
         crate::editable(ui, &r);
+        let phone = self.phone;
         ui.horizontal_wrapped(|ui| {
             if self.button(ui, "New…", true) {
                 let mut value = entries.first().cloned().unwrap_or(json!({}));
                 value["name"] = json!("");
                 self.edit_dialog(material, value, None);
+            }
+            // On a phone a tap opens the preset, and its editor has the rest.
+            if phone {
+                return;
             }
             if self.button(ui, "Edit…", d.selected.is_some())
                 && let Some(value) = entries
@@ -326,27 +352,10 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                     .iter()
                     .find(|v| Some(text(&v["name"]).to_string()) == d.selected)
             {
-                let mut value = value.clone();
-                let base = format!("{} copy", text(&value["name"]));
-                let mut name = base.clone();
-                let mut suffix = 2;
-                while entries
-                    .iter()
-                    .any(|entry| text(&entry["name"]).eq_ignore_ascii_case(&name))
-                {
-                    name = format!("{base} {suffix}");
-                    suffix += 1;
-                }
-                value["name"] = json!(name);
-                self.edit_dialog(material, value, None);
+                self.duplicate(material, value.clone());
             }
             if self.button(ui, "Delete", d.selected.is_some() && !self.remote.pending) {
-                self.dialog = Some(Dialog {
-                    kind: "delete".into(),
-                    title: "Delete preset?".into(),
-                    value: json!({"name":d.selected,"material":material}),
-                    ..Default::default()
-                });
+                self.ask_delete(material, d.selected.as_deref());
             }
             if self.button(ui, "Use as default", d.selected.is_some()) {
                 self.command(
@@ -367,23 +376,30 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                 continue;
             }
             shown += 1;
-            egui::Frame::group(ui.style())
+            let card = egui::Frame::group(ui.style())
                 .inner_margin(12)
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
-                    let r = ui.selectable_label(
-                        d.selected.as_deref() == Some(name),
-                        egui::RichText::new(name).strong(),
-                    );
-                    self.record(&format!("Preset {name}"), &r);
+                    if phone {
+                        ui.strong(name);
+                    }
+                    let r = (!phone).then(|| {
+                        ui.selectable_label(
+                            d.selected.as_deref() == Some(name),
+                            egui::RichText::new(name).strong(),
+                        )
+                    });
+                    if let Some(r) = &r {
+                        self.record(&format!("Preset {name}"), r);
+                    }
                     if name == default_name {
                         let tag = ui.weak("Default");
                         self.record(&format!("Default preset {name}"), &tag);
                     }
-                    if r.clicked() {
+                    if r.as_ref().is_some_and(|r| r.clicked()) {
                         d.selected = Some(name.into());
                     }
-                    if r.double_clicked() {
+                    if r.as_ref().is_some_and(|r| r.double_clicked()) {
                         self.edit_dialog(material, value.clone(), Some(name.into()));
                     }
                     if material {
@@ -406,12 +422,59 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                             }
                         ));
                     }
-                });
+                })
+                .response;
+            if phone {
+                let tap = ui
+                    .interact(
+                        card.rect,
+                        ui.id().with(("preset", name)),
+                        egui::Sense::click(),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                tap.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+                ui.painter().text(
+                    card.rect.right_center() - egui::vec2(14., 0.),
+                    egui::Align2::RIGHT_CENTER,
+                    "›",
+                    egui::TextStyle::Heading.resolve(ui.style()),
+                    ui.visuals().weak_text_color(),
+                );
+                self.record(&format!("Preset {name}"), &tap);
+                if tap.clicked() {
+                    self.edit_dialog(material, value.clone(), Some(name.into()));
+                }
+            }
             ui.add_space(6.);
         }
         if shown == 0 {
             ui.label("No matching presets.");
         }
+    }
+    /// A new preset from this one, under a name not in use.
+    fn duplicate(&mut self, material: bool, mut value: Value) {
+        let ui = &self.remote.snapshot.ui;
+        let entries = if material { &ui.materials } else { &ui.mats };
+        let base = format!("{} copy", text(&value["name"]));
+        let mut name = base.clone();
+        let mut suffix = 2;
+        while entries
+            .iter()
+            .any(|entry| text(&entry["name"]).eq_ignore_ascii_case(&name))
+        {
+            name = format!("{base} {suffix}");
+            suffix += 1;
+        }
+        value["name"] = json!(name);
+        self.edit_dialog(material, value, None);
+    }
+    fn ask_delete(&mut self, material: bool, name: Option<&str>) {
+        self.dialog = Some(Dialog {
+            kind: "delete".into(),
+            title: "Delete preset?".into(),
+            value: json!({"name":name,"material":material}),
+            ..Default::default()
+        });
     }
     fn edit_dialog(&mut self, material: bool, value: Value, original: Option<String>) {
         let default_preset = original.as_deref().is_some_and(|name| {
@@ -634,6 +697,17 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
         }
         let default = ui.checkbox(&mut d.default_preset, "Default for new designs");
         self.editor_control("Default for new designs", &default);
+        if self.phone && d.original.is_some() {
+            ui.separator();
+            ui.horizontal(|ui| {
+                if self.button(ui, "Duplicate", true) {
+                    self.duplicate(material, d.value.clone());
+                }
+                if self.button(ui, "Delete…", !self.remote.pending) {
+                    self.ask_delete(material, d.original.as_deref());
+                }
+            });
+        }
     }
 
     fn editor_actions(&mut self, ui: &mut Ui, d: &Dialog) {

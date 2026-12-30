@@ -325,6 +325,11 @@ impl Desktop {
         }
     }
     pub fn open_dialog(&mut self, kind: &str, title: &str) {
+        if self.phone && dialogs::fills_phone(kind) {
+            // It takes the place of the page that was showing, and leaves nothing behind it.
+            self.page = None;
+            self.phone_menu = false;
+        }
         self.dialog = Some(Dialog {
             kind: kind.into(),
             title: title.trim_end_matches('…').into(),

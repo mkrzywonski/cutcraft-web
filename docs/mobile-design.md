@@ -187,7 +187,7 @@ needs, keyboard and Pencil. No hover-only, right-click-only or long-press-only c
 | Three desktop views | Four portrait representations in §4; landscape Compare. These supply side-by-side's full inspection ability without requiring two panes in portrait. |
 | View zoom / Fit / physical size | Inspection controls only in artwork comparison modes; explicit physical-size tools in Artwork size/Cut Preview, with distinct labels. |
 | Units / font size / theme / panel reset | Project units in Controls; Settings → Appearance for font/theme; Controls → Arrange → Reset. Reset affects the documented order/locks/folds, not artwork. |
-| Materials / Mats | Controls → Material/Mat → Manage; also Settings → Materials and Mats without an open design. Shared household catalogs, selectable rows, explicit editor actions. |
+| Materials / Mats | Controls → Material/Mat → Manage; also Settings → Materials and Mats without an open design. Shared household catalogs; a tap on a row opens its editor. |
 | Cut / Test Cut / Exit | Preview contextual toolbar and Actions → Cut menu equivalents. Navigation only, then separate review/loading/Start. Contextual Exit on the corresponding idle screen; no stray test entry links. |
 | Cut pause/resume/Stop/reset | Active cutter action bar; completion screen's explicit Start over resets project completion only, never safety receipts. Stop has no confirmation. |
 | Help: design guide, troubleshooting, AI setup, manual, About | Settings → Help, plus Actions → Help and contextual issue links. Bundled content works on LAN without internet; external links identified. |
@@ -232,9 +232,10 @@ Save failure retains entered values. An external conflicting edit cannot silentl
 
 ## 8. Libraries, dialogs and forms
 
-**M5-15 — Management pages:** Materials/Mats use searchable bordered rows. A single tap selects;
-it does not open the editor or apply the preset. Show selected name and visible **Edit, Duplicate,
-Delete, Default** actions; wrap them to two rows if needed, not under More. New stays in the header.
+**M5-15 — Management pages:** Materials/Mats use searchable bordered rows. A tap
+anywhere on a row opens its editor, which holds Duplicate, Delete and Default for new designs
+(developer, 2026-12-30; before that a tap selected). It does not apply the preset. New stays in the
+header. On a computer a click selects, and Edit, Duplicate, Delete and Use as default stay visible.
 A picker that is choosing a preset is visually distinct: selection there applies that preset.
 Keep the distinction clear in titles (“Choose material” versus “Manage materials”).
 

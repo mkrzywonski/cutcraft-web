@@ -4,6 +4,12 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.32.0 — 2026-12-30
+
+- On a phone, tap anywhere on a material or mat to open it. Duplicate, Delete… and Default for new designs are at the end of its settings, so the list has only the search box and New….
+- On a phone, Recent designs, Preferences, History, the cut history, the print-and-cut template, the manual and the other Help screens fill the screen too. Questions and one-field boxes, such as New folder, still float.
+- On a phone, removing a shared font, or keeping it, leads back to Fonts.
+
 ## 0.31.2 — 2026-12-30
 
 - On a phone, Materials, Mats, Fonts and the material and mat editors fill the screen between Menu and the view tabs instead of floating as a box. Saving, cancelling or deleting leads back to the list.
