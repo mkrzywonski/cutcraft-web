@@ -37,7 +37,7 @@ impl Desktop {
                             ui.label("Linked proportions; the top-left corner stays fixed. You can include mm, cm, in or fractions.");
                             let mut value=text(&d.value["length"]).to_owned();
                             let enter=ui.input(|i|i.key_pressed(egui::Key::Enter));
-                            let response=ui.text_edit_singleline(&mut value);self.record("Dimension",&response);crate::editable(ui,&response);
+                            let field=crate::line(ui,&mut value);let response=ui.add(field);self.record("Dimension",&response);crate::editable(ui,&response);
                             d.value["length"]=json!(value);
                             let parsed=crate::panels::parse_length(&value,d.value["inches"]==true).filter(|v|*v>0.);
                             let submit=(response.has_focus()||response.lost_focus())&&enter;
@@ -156,7 +156,7 @@ if self.button(ui,"Cancel",true){done=true;}});},
                             if self.button(ui,"Restore default text size",true){self.command("settings.font_size",json!({"points":14}));}
                         },
                         "uploads"=>{
-                            let search=ui.add(egui::TextEdit::singleline(&mut d.search).hint_text("Search"));self.record("Search uploads",&search);crate::editable(ui,&search);
+                            let field=crate::line(ui,&mut d.search).hint_text("Search");let search=ui.add(field);self.record("Search uploads",&search);crate::editable(ui,&search);
                             for item in list(&self.remote.uploads["designs"]) {let name=text(&item["name"]);if !name.to_lowercase().contains(&d.search.to_lowercase()){continue;}
                                 if self.button(ui,name,!self.remote.pending){self.send("open",json!({"design":item["id"]}));}
                             }
@@ -174,6 +174,14 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                 });
                 if editor {self.editor_actions(ui,&d);}
             });
+        // A dialog is centred by its last size: draw it again when that changes, for example as the
+        // phone's keyboard comes and goes.
+        let size = modal.response.rect.size();
+        let seen = id.with("size");
+        if ctx.data_mut(|d| d.get_temp::<egui::Vec2>(seen)) != Some(size) {
+            ctx.data_mut(|d| d.insert_temp(seen, size));
+            ctx.request_repaint();
+        }
         if modal.should_close() {
             open = false;
         }
@@ -209,7 +217,8 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
         {
             d.selected = None;
         }
-        let r = ui.add(egui::TextEdit::singleline(&mut d.search).hint_text("Search by name"));
+        let field = crate::line(ui, &mut d.search).hint_text("Search by name");
+        let r = ui.add(field);
         crate::editable(ui, &r);
         ui.horizontal_wrapped(|ui| {
             if self.button(ui, "New…", true) {
@@ -329,12 +338,11 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                 "mat-edit"
             }
             .into(),
-            title: if material {
-                "Edit material"
-            } else {
-                "Edit mat"
-            }
-            .into(),
+            title: format!(
+                "{} {}",
+                if original.is_some() { "Edit" } else { "New" },
+                if material { "material" } else { "mat" }
+            ),
             value,
             original,
             default_preset,
@@ -351,7 +359,8 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
         let material = d.kind == "material-edit";
         let label = ui.label("Name");
         let mut name = text(&d.value["name"]).to_owned();
-        let response = ui.text_edit_singleline(&mut name).labelled_by(label.id);
+        let field = crate::line(ui, &mut name);
+        let response = ui.add(field).labelled_by(label.id);
         self.editor_control("Preset name", &response);
         crate::editable(ui, &response);
         if response.changed() {
@@ -366,7 +375,7 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                 ("speed", "Speed", 10),
             ] {
                 let mut value = d.value[key].as_i64().unwrap_or(1);
-                let response = ui.add(egui::Slider::new(&mut value, 1..=max).text(label));
+                let response = crate::slider(ui, &mut value, 1..=max, label);
                 self.editor_control(label, &response);
                 if response.changed() {
                     d.value[key] = json!(value);
@@ -400,6 +409,7 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
                 .add(
                     egui::TextEdit::multiline(&mut notes)
                         .desired_rows(2)
+                        .desired_width(f32::INFINITY)
                         .hint_text("For example, load shiny carrier side down"),
                 )
                 .labelled_by(caption.id);
@@ -660,7 +670,8 @@ if self.button(ui,"User manual",true){self.open_dialog("manual","User manual");}
 fn string_field(ui: &mut Ui, label: &str, v: &mut Value) {
     let caption = ui.label(label);
     let mut s = text(v).to_owned();
-    let r = ui.text_edit_singleline(&mut s).labelled_by(caption.id);
+    let field = crate::line(ui, &mut s);
+    let r = ui.add(field).labelled_by(caption.id);
     crate::editable(ui, &r);
     if r.changed() {
         *v = json!(s);
@@ -753,6 +764,39 @@ fn draft_length(
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The page opens the phone's keyboard for a tap inside these rectangles, so they must be
+    /// exactly the fields a finger can reach.
+    #[test]
+    fn only_reachable_fields_open_the_keyboard() {
+        let ctx = Context::default();
+        let (mut search, mut name, mut force) = (String::new(), String::new(), 10_i64);
+        let mut run = |dialog: bool| {
+            for _ in 0..3 {
+                crate::take_editables(&ctx);
+                let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let r = ui.text_edit_singleline(&mut search);
+                    crate::editable(ui, &r);
+                    if dialog {
+                        egui::Modal::new("editor".into()).show(ui.ctx(), |ui| {
+                            let r = ui.text_edit_singleline(&mut name);
+                            crate::editable(ui, &r);
+                            crate::slider(ui, &mut force, 1..=33, "Force");
+                            egui::ScrollArea::vertical().max_height(50.).show(ui, |ui| {
+                                ui.add_space(300.);
+                                let r = ui.text_edit_singleline(&mut name);
+                                crate::editable(ui, &r);
+                            });
+                        });
+                    }
+                });
+                out.textures_delta.clear();
+            }
+            crate::take_editables(&ctx).len()
+        };
+        assert_eq!(run(false), 1);
+        // The dialog's name and the slider's number: not the page behind or the field scrolled away.
+        assert_eq!(run(true), 2);
+    }
     #[test]
     fn reopened_editor_accepts_name_focus_after_library_selection() {
         let mut desktop = Desktop::default();

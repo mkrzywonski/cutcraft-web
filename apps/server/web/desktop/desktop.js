@@ -413,16 +413,68 @@ async function dispatch({action,params:p}){
 const presentationScope=()=>JSON.stringify([model.me.principal,model.snapshot.incarnation,model.snapshot.design?.opened_source_sha256 || model.snapshot.design?.source_sha256]);
 let dispatchQueue=Promise.resolve();
 window.CutCraft={thumb,when,editables:s=>{editRects=JSON.parse(s);},state:()=>JSON.stringify(modelData),state_version:()=>modelVersion,state_update:()=>JSON.stringify({...modelData,picture:undefined}),picture_version:()=>pictureVersion,picture:()=>model.picture,on_change:callback=>{repaint=callback;},dispatch:s=>{const intent=JSON.parse(s);if(intent.action==='artwork' || (intent.action==='cutter'&&intent.params.action==='stop')){void dispatch(intent);}else{const scope=presentationScope();dispatchQueue=dispatchQueue.then(()=>{if(scope===presentationScope())return dispatch(intent);});}},inspect:s=>{controls=JSON.parse(s);},controls:()=>controls};
-// iOS opens its keyboard only when an input is focused inside the touch event itself, but egui learns
-// that a tap hit a text field one frame later. Focus eframe's hidden text agent synchronously when a
-// tap ends over a field the app reported as editable; eframe's own touchend then keeps that focus.
-let editRects=[];
-document.addEventListener?.('touchend',e=>{
- const t=e.changedTouches[0],canvas=document.querySelector('#cutcraft');if(!t||!canvas)return;
+// iOS opens its keyboard only when an input is focused inside the touch event itself, and only if it
+// keeps that focus. egui learns that a tap hit a text field a frame or more later, and until then
+// eframe gives the focus back to the canvas. So a tap on a field the app reported as editable
+// focuses eframe's hidden text agent once, and nothing may take it away for a moment.
+// A drag leaves the focus alone: scrolling must not bring back a keyboard the person put away.
+let editRects=[],holdFocus=0,press=null;
+const keyboardOpen=()=>!!window.visualViewport && innerHeight-visualViewport.height*visualViewport.scale>120;
+const held=()=>press?.dragged || performance.now()<holdFocus;
+let agent,blurAgent=()=>{},focusAgent=()=>{};
+function guardFocus(canvas){
+ agent=canvas.parentNode.querySelector('input[type="text"]');if(!agent)return;
+ const blur=agent.blur,focus=agent.focus,focusCanvas=canvas.focus;
+ blurAgent=()=>blur.call(agent);focusAgent=()=>focus.call(agent,{preventScroll:true});
+ agent.blur=()=>{if(!held())blurAgent();};
+ agent.focus=options=>{if(!press?.dragged)focus.call(agent,options);};
+ canvas.focus=options=>{if(!held())focusCanvas.call(canvas,options);};
+}
+function openKeyboard(again){
+ holdFocus=0;
+ // Focusing it again would not reopen a dismissed keyboard. Leave an open one alone.
+ if(document.activeElement===agent && (again || !keyboardOpen()))blurAgent();
+ focusAgent();holdFocus=performance.now()+800;
+}
+document.addEventListener?.('touchstart',e=>{
+ const canvas=document.querySelector('#cutcraft'),t=e.changedTouches[0];
+ if(e.touches.length>1){if(press){press.dragged=true;press.field=false;}return;}
+ if(!t||!agent||e.target!==canvas){press=null;return;}
  const box=canvas.getBoundingClientRect(),x=t.clientX-box.left,y=t.clientY-box.top;
- if(!editRects.some(r=>x>=r[0]-4&&x<=r[2]+4&&y>=r[1]-4&&y<=r[3]+4))return;
- canvas.parentNode.querySelector('input[type="text"]')?.focus({preventScroll:true});
+ press={x:t.clientX,y:t.clientY,dragged:false,field:editRects.some(r=>x>=r[0]-4&&x<=r[2]+4&&y>=r[1]-4&&y<=r[3]+4)};
+ // eframe cancels every touch, which also stops iOS from giving a page that lost the focus its
+ // focus back. Let a tap on a field through as an ordinary click.
+ if(press.field)e.preventDefault=()=>{};
 },{capture:true,passive:true});
+document.addEventListener?.('touchmove',e=>{
+ const t=e.changedTouches[0];
+ if(press && t && Math.hypot(t.clientX-press.x,t.clientY-press.y)>6)press.dragged=true;
+},{capture:true,passive:true});
+document.addEventListener?.('touchend',e=>{
+ if(!press||e.touches.length)return;
+ const tap=press;
+ // After eframe's own handlers for this touch.
+ setTimeout(()=>{if(press===tap)press=null;},tap.dragged?0:700);
+ if(tap.dragged){tap.field=false;return;}
+ holdFocus=0;
+ if(!tap.field)return;
+ e.preventDefault=()=>{};
+ tap.page=document.hasFocus();
+ openKeyboard(false);
+},{capture:true,passive:true});
+document.addEventListener?.('touchcancel',()=>{press=null;},{capture:true,passive:true});
+// The click iOS makes from such a tap. Its mouse press would give the canvas the focus.
+document.addEventListener?.('mousedown',e=>{if(press?.field)e.preventDefault();},{capture:true});
+document.addEventListener?.('click',()=>{
+ const tap=press;if(!tap?.field)return;press=null;
+ if(!tap.page||document.activeElement!==agent)openKeyboard(true);
+},{capture:true});
+// Lay a phone out in the part of the window above the keyboard, so nothing hides behind it.
+window.visualViewport?.addEventListener('resize',()=>{
+ const canvas=document.querySelector('#cutcraft'),phone=innerWidth<600||innerHeight<480;
+ const height=phone&&visualViewport.scale<1.05&&keyboardOpen()?`${visualViewport.height}px`:'';
+ if(canvas.style.height!==height){canvas.style.height=height;scrollTo(0,0);}
+});
 document.querySelector('#file').addEventListener('change',e=>{void upload(e.target.files[0]);e.target.value='';});
 window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>{e.preventDefault();uploadMode={};void upload(e.dataTransfer.files[0]);});
-try{await refresh();await init();await start(document.querySelector('#cutcraft'));document.querySelector('#loading').hidden=true;setInterval(pollRefresh,1000);}catch(e){document.querySelector('#loading').textContent=`CutCraft could not start: ${e.message}. Reload to try again.`;}
+try{await refresh();await init();await start(document.querySelector('#cutcraft'));guardFocus(document.querySelector('#cutcraft'));document.querySelector('#loading').hidden=true;setInterval(pollRefresh,1000);}catch(e){document.querySelector('#loading').textContent=`CutCraft could not start: ${e.message}. Reload to try again.`;}

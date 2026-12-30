@@ -325,7 +325,7 @@ impl Desktop {
     pub fn open_dialog(&mut self, kind: &str, title: &str) {
         self.dialog = Some(Dialog {
             kind: kind.into(),
-            title: title.into(),
+            title: title.trim_end_matches('…').into(),
             ..Default::default()
         });
     }
@@ -496,14 +496,62 @@ impl Desktop {
 /// Text and number fields record where they are, so the page can give the browser's hidden
 /// keyboard input focus during the tap itself: iOS opens its keyboard only inside the touch event.
 pub fn editable(ui: &Ui, r: &Response) {
-    if !r.enabled() {
+    // The keyboard's arrival shortens the window: keep the field being typed in on screen.
+    let height = ui.ctx().content_rect().height();
+    let seen = r.id.with("window-height");
+    let before = ui.data_mut(|d| d.get_temp::<f32>(seen));
+    ui.data_mut(|d| d.insert_temp(seen, height));
+    if r.has_focus() && before.is_some_and(|before| before != height) {
+        r.scroll_to_me(None);
+    }
+    // Only where a tap would reach the field: not scrolled away, behind a dialog or under a list.
+    let shown = r.rect.intersect(ui.clip_rect());
+    if !r.enabled()
+        || !shown.is_positive()
+        || !ui.memory(|m| m.allows_interaction(ui.layer_id()))
+        || egui::Popup::is_any_open(ui.ctx())
+    {
         return;
     }
-    let rect = [r.rect.min.x, r.rect.min.y, r.rect.max.x, r.rect.max.y];
+    let rect = [shown.min.x, shown.min.y, shown.max.x, shown.max.y];
     ui.ctx().data_mut(|d| {
         d.get_temp_mut_or_default::<Vec<[f32; 4]>>(egui::Id::new(EDITABLES))
             .push(rect)
     });
+}
+/// A one-line text field, as tall as a button where buttons are sized for fingers.
+pub fn line<'t>(ui: &Ui, value: &'t mut String) -> egui::TextEdit<'t> {
+    let field = egui::TextEdit::singleline(value);
+    if ui.spacing().interact_size.y < 36. {
+        return field;
+    }
+    field
+        .margin(egui::vec2(8., 10.))
+        .desired_width(f32::INFINITY)
+}
+/// A slider and its number, which can also be typed.
+pub fn slider<N: egui::emath::Numeric>(
+    ui: &mut Ui,
+    value: &mut N,
+    range: std::ops::RangeInclusive<N>,
+    label: &str,
+) -> Response {
+    ui.horizontal(|ui| {
+        let slider = ui.add(egui::Slider::new(value, range.clone()).show_value(false));
+        let speed = (range.end().to_f64() - range.start().to_f64()) / 100.;
+        let number = ui.add(
+            egui::DragValue::new(value)
+                .range(range)
+                .speed(speed)
+                .max_decimals(if N::INTEGRAL { 0 } else { 2 }),
+        );
+        editable(ui, &number);
+        let caption = ui.label(label);
+        slider
+            .labelled_by(caption.id)
+            .union(number.labelled_by(caption.id))
+    })
+    .inner
 }
 const EDITABLES: &str = "cutcraft-editable-rects";
 /// This frame's editable rectangles, cleared for the next frame.

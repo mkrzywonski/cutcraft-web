@@ -4,6 +4,14 @@ Each version of CutCraft-Web and what changed in it. Versions are `major.minor.p
 fixes and small changes, minor for new features, major for big changes. Raise it with
 `scripts/bump-version.sh patch|minor|major`.
 
+## 0.31.1 — 2026-12-30
+
+- On an iPhone, tapping a text field opens the keyboard more reliably: the page keeps the field's focus while the app catches up with the tap, and scrolling no longer brings back a keyboard you put away.
+- On a phone, the number boxes beside the Blade, Force, Speed and Cut order sliders open the keyboard. Before, only their sliders worked.
+- With the keyboard open on a phone, the screen is laid out in the space above it, so the field you are typing in and Save and Cancel stay in view.
+- Text fields in Materials, Mats, Fonts and other dialogs are taller and full width on a phone.
+- New… in Materials and Mats opens "New material" or "New mat" instead of "Edit material" or "Edit mat".
+
 ## 0.31.0 — 2026-12-30
 
 - On a phone, Menu fills the screen with cards that open and close: Open a design, This design, Download to this device, Cutters and supplies, View and units, Help, and Settings. One card is open at a time: opening another closes it. Stop stays at the top right while a cut runs.

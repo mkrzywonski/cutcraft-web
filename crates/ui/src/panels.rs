@@ -628,7 +628,7 @@ impl Desktop {
                 });
                 ui.checkbox(&mut self.tool_motion, "Show blade-up travel");
                 ui.checkbox(&mut self.show_test, "Show test spot");
-                ui.add(egui::Slider::new(&mut self.order, 0.0..=1.0).text("Cut order"));
+                crate::slider(ui, &mut self.order, 0.0..=1.0, "Cut order");
                 if self.button(
                     ui,
                     if self.playing {
